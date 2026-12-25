@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #0F766E;
+  --color-primary-dark: #115E59;
+  --color-indigo-trust: #1D4ED8;
+  --color-ink: #0F172A;
+  --color-page: #F6F8FB;
+  --color-line: #E2E8F0;
+  --color-amber-hold: #B45309;
+  --color-emerald-safe: #047857;
+  --color-crimson: #B91C1C;
+}
+html { background: #F6F8FB; }
+body { background: #F6F8FB; color: #0F172A; font-family: Inter, ui-sans-system, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+* { scrollbar-width: thin; }
