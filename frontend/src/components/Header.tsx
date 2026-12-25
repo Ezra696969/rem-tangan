@@ -1,53 +1,45 @@
 "use client";
-import { Shield, RotateCcw, Database, Bot, User, UserCheck, Crown } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import type { Health, Role } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { SegmentedControl, StatusPill } from "./ui";
+import { ROLE_META } from "./Sidebar";
 
-const roles: { v: Role; label: string; icon: React.ReactNode; hint: string }[] = [
-  { v: "END_USER", label: "End-User", icon: <User className="h-3.5 w-3.5" />, hint: "Pengirim — tidak bisa mengubah bukti/reviews" },
-  { v: "REVIEWER", label: "Reviewer", icon: <UserCheck className="h-3.5 w-3.5" />, hint: "HITL — bisa koreksi bukti & resolve review" },
-  { v: "ADMIN", label: "Admin", icon: <Crown className="h-3.5 w-3.5" />, hint: "Reviewer + governance penuh (demo)" },
-];
-export default function Header({ health, role, onRole, onReset, resetting, backendOk }: {
-  health: Health | null; role: Role; onRole: (r: Role) => void; onReset: () => void; resetting: boolean; backendOk: boolean;
+/** Sticky top bar (SIBUKER `.top`): dynamic page title + live status pills + role switcher + reset. */
+export default function Header({ title, subtitle, health, role, onRole, onReset, resetting, backendOk }: {
+  title: string; subtitle: string; health: Health | null; role: Role; onRole: (r: Role) => void; onReset: () => void; resetting: boolean; backendOk: boolean;
 }) {
-  const active = roles.find(r => r.v === role)!;
+  const active = ROLE_META[role];
   return (
-    <header className="sticky top-0 z-40 border-b border-[#E2E8F0] bg-white/90 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-3">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0F766E] text-white"><Shield className="h-5 w-5" /></span>
-          <div>
-            <div className="text-base font-extrabold tracking-tight text-[#0F172A]">REM&nbsp;TANGAN</div>
-            <div className="text-[11px] text-slate-500 -mt-0.5">Transfer dijeda oleh bukti — bukan tebakan AI</div>
-          </div>
-        </div>
-        <div className="ml-2 flex flex-wrap items-center gap-2">
-          <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold", backendOk ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-red-200 bg-red-50 text-red-700")} title="GET /api/health">
-            <Database className="h-3.5 w-3.5" /> Backend/DB: {backendOk ? `${health?.db_backend ?? "terhubung"}` : "tidak terhubung"}
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-blue-700" title="capabilities.ai_mode">
-            <Bot className="h-3.5 w-3.5" /> AI Mode: {health?.ai_mode === "gemini" ? `Gemini (${health.model})` : "Lokal (demo state-machine)"}
-          </span>
-        </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-xl border border-[#E2E8F0] bg-[#F6F8FB] p-1" role="tablist" aria-label="Role Switcher (X-Demo-Role)">
-            {roles.map(r => (
-              <button key={r.v} onClick={() => onRole(r.v)} title={`${r.v} — ${r.hint}`}
-                className={cn("inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold", role === r.v ? "bg-[#0F766E] text-white shadow-sm" : "text-slate-600 hover:bg-white")}>
-                {r.icon}{r.label}
-              </button>
-            ))}
-          </div>
-          <button onClick={onReset} disabled={resetting} className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-semibold hover:bg-slate-50 disabled:opacity-50">
-            <RotateCcw className={cn("h-3.5 w-3.5", resetting && "animate-spin")} /> Reset Demo
-          </button>
-        </div>
+    <header className="sticky top-0 z-40 flex min-h-[76px] flex-wrap items-center gap-3 border-b border-[#e6e9f0] bg-white px-4 py-3 sm:px-7">
+      <div className="min-w-0">
+        <h1 className="text-[20px] font-bold leading-[1.2] tracking-[-0.02em] text-[#101828]">{title}</h1>
+        <div className="mt-[2px] text-[12.5px] font-medium text-[#8790a2]">{subtitle}</div>
       </div>
-      <div className="border-t border-slate-100 bg-teal-50/60 px-4 py-1.5 text-center text-[11px] text-teal-900">
-        <strong>Pemisahan peran (demo):</strong> <span className="font-semibold">{active.v}</span> dikirim sebagai header <code className="rounded bg-white px-1">X-Demo-Role</code> — {active.hint}.
-        Endpoint governance (PATCH/DELETE evidence, resolve review) mengembalikan <code>403</code> untuk END_USER. Tanpa login wall agar juri bisa mencoba semua alur.
-      </div>
+      <span className="flex-1" />
+
+      <StatusPill tone={backendOk ? "ok" : "bad"} className="hidden md:inline-flex" >
+        <span title="GET /api/health">Backend/DB: {backendOk ? (health?.db_backend ?? "terhubung") : "tidak terhubung"}</span>
+      </StatusPill>
+      <StatusPill tone="info" className="hidden lg:inline-flex">
+        <span title="capabilities.ai_mode">AI Mode: {health?.ai_mode === "gemini" ? `Gemini (${health.model})` : "Lokal (demo)"}</span>
+      </StatusPill>
+
+      <span className="sr-only" aria-live="polite">
+        Peran demo aktif {role}: {active.hint}. Header X-Demo-Role. Endpoint governance mengembalikan 403 untuk END_USER.
+      </span>
+
+      <SegmentedControl<Role>
+        ariaLabel="Role Switcher (X-Demo-Role)"
+        value={role}
+        onChange={onRole}
+        options={(Object.keys(ROLE_META) as Role[]).map(r => ({ value: r, label: <span title={`${r} — ${ROLE_META[r].hint}`}>{ROLE_META[r].label}</span> }))}
+      />
+
+      <button onClick={onReset} disabled={resetting} title="Reset demo: saldo, bukti & antrean di-seed ulang"
+        className="inline-flex h-[40px] flex-none items-center gap-1.5 whitespace-nowrap rounded-[11px] border border-[#e6e9f0] bg-white px-3 text-[12.5px] font-semibold text-[#5b6476] transition-colors hover:bg-[#f7f8fb] hover:text-[#101828] disabled:opacity-50">
+        <RotateCcw className={cn("h-3.5 w-3.5", resetting && "animate-spin")} /> Reset Demo
+      </button>
     </header>
   );
 }

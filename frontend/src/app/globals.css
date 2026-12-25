@@ -1,16 +1,78 @@
 @import "tailwindcss";
 
-@theme {
-  --color-primary: #0F766E;
-  --color-primary-dark: #115E59;
-  --color-indigo-trust: #1D4ED8;
-  --color-ink: #0F172A;
-  --color-page: #F6F8FB;
-  --color-line: #E2E8F0;
-  --color-amber-hold: #B45309;
-  --color-emerald-safe: #047857;
-  --color-crimson: #B91C1C;
+/* SIBUKER design tokens (ported from sibuker public/css/panel.css) */
+:root {
+  color-scheme: light;
+  --bg: #f3f5f9;
+  --side: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f7f8fb;
+  --surface-3: #eef1f6;
+  --line: #e6e9f0;
+  --line-strong: #d7dce5;
+  --text: #101828;
+  --muted: #5b6476;
+  --faint: #8790a2;
+  --primary: #0a66c2;
+  --primary-h: #08559f;
+  --primary-soft: #eaf2fc;
+  --primary-line: #c6dcf5;
+  --ok: #0f9a5a;
+  --ok-soft: #e6f6ee;
+  --warn: #b86e00;
+  --warn-soft: #fef3df;
+  --bad: #d23a2e;
+  --bad-soft: #fdecea;
+  --track: #eef1f7;
+  --e1: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --e3: 0 12px 32px rgba(16, 24, 40, 0.12), 0 0 0 1px rgba(16, 24, 40, 0.05);
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --r-card: 16px;
 }
-html { background: #F6F8FB; }
-body { background: #F6F8FB; color: #0F172A; font-family: Inter, ui-sans-system, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-* { scrollbar-width: thin; }
+
+@theme {
+  --color-primary: #0a66c2;
+  --color-primary-h: #08559f;
+  --color-primary-soft: #eaf2fc;
+  --color-ink: #101828;
+  --color-page: #f3f5f9;
+  --color-line: #e6e9f0;
+  --color-muted-ink: #5b6476;
+  --color-faint: #8790a2;
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+}
+
+html {
+  background: var(--bg);
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
+}
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-jakarta), ui-sans-serif, system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 8px; }
+
+/* SIBUKER entrance motion */
+@keyframes muncul {
+  from { opacity: 0; transform: translateY(6px); }
+}
+.content-in { animation: muncul 0.3s var(--ease) both; }
+@keyframes muncul-row {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+.row-in { animation: muncul-row 0.22s var(--ease) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Thin scrollbars for sidebar/nav areas */
+* { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
