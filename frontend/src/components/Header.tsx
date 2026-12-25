@@ -11,7 +11,7 @@ export default function Header({ title, subtitle, health, role, onRole, onReset,
 }) {
   const active = ROLE_META[role];
   return (
-    <header className="sticky top-0 z-40 flex min-h-[76px] flex-wrap items-center gap-3 border-b border-[#e6e9f0] bg-white px-4 py-3 sm:px-7">
+    <header className="sticky top-0 z-30 flex min-h-[76px] flex-wrap items-center gap-3 border-b border-[#e6e9f0] bg-white px-4 py-3 sm:px-7">
       <div className="min-w-0">
         <h1 className="text-[20px] font-bold leading-[1.2] tracking-[-0.02em] text-[#101828]">{title}</h1>
         <div className="mt-[2px] text-[12.5px] font-medium text-[#8790a2]">{subtitle}</div>

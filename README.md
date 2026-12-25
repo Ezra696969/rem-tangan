@@ -93,6 +93,10 @@ Untuk Supabase PostgreSQL, jalankan DDL pada [`docs/supabase-schema.sql`](docs/s
 
 ## 6. Usage Example (4 Skenario Demo Wajib)
 
+> **Video Demo (1280×720, 2:15, dengan caption alur Bahasa Indonesia):** [`docs/demo/REM_TANGAN_Demo.mp4`](docs/demo/REM_TANGAN_Demo.mp4)  
+> *Alur di dalam video:* Intro → Mobile Banking & Consent (`00:06`) → Skenario 1 Normal (`00:19`) → Skenario 2 Belum Pasti (`00:34`) → Skenario 3 Bukti Kuat `HELD → CANCELLED` (`00:50`) → Skenario 4 Kedaluwarsa (`01:14`) → AI Evidence Agent 5 Tool Calls (`01:28`) → Antrean Peninjauan HITL & Role Guard (`01:47`) → Audit Log & Arsitektur (`02:02`) → Penutup (`02:10`).
+> *(Catatan: video ini direkam dalam mode lokal deterministik tanpa kunci Gemini asli; saat `GEMINI_API_KEY` dipasang di server produksi, rekam ulang versi live Gemini bila dibutuhkan untuk penjurian akhir).*
+
 | # | Rekening Fiktif | Skenario | Hasil yang Diharapkan |
 | :-: | :--- | :--- | :--- |
 | 1 | `8801-0001` | **Transfer Normal** | Saldo berkurang, status `COMPLETED`, muncul catatan *bukan jaminan keamanan*. Tanpa LLM. |

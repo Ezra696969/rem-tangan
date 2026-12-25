@@ -64,11 +64,11 @@ button { cursor: pointer; }
 @keyframes muncul {
   from { opacity: 0; transform: translateY(6px); }
 }
-.content-in { animation: muncul 0.3s var(--ease) both; }
+.content-in { animation: muncul 0.3s var(--ease) backwards; }
 @keyframes muncul-row {
   from { opacity: 0; transform: translateY(-4px); }
 }
-.row-in { animation: muncul-row 0.22s var(--ease) both; }
+.row-in { animation: muncul-row 0.22s var(--ease) backwards; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
