@@ -93,15 +93,14 @@ Atau jalankan dengan Docker Compose:
 docker compose up --build
 ```
 
-Untuk Supabase PostgreSQL, cukup isi `DATABASE_URL`. Tabelnya dibuat otomatis saat backend menyala. Jalur ini belum kami uji ulang setelah perubahan terakhir. Jangan jalankan [`docs/supabase-schema.sql`](docs/supabase-schema.sql), karena isinya belum sama dengan tabel yang dipakai kode.
+Untuk Supabase PostgreSQL, cukup isi `DATABASE_URL`. Tabelnya dibuat otomatis saat backend menyala, atau dapat disiapkan lebih dulu dengan menjalankan [`docs/supabase-schema.sql`](docs/supabase-schema.sql) (sudah disinkronkan dengan seluruh 8 tabel pada `backend/app/db.py`: `users`, `accounts`, `protection_settings`, `evidence_records`, `transactions`, `review_queue`, `agent_proposals`, dan `audit_logs`).
 
 ---
 
 ## 6. Usage Example (4 Skenario Demo Wajib)
 
-> **Video Demo (1280×720, 2:15, dengan caption alur Bahasa Indonesia):** [`docs/demo/REM_TANGAN_Demo.mp4`](docs/demo/REM_TANGAN_Demo.mp4)  
-> *Alur di dalam video:* Intro → Mobile Banking & Consent (`00:06`) → Skenario 1 Normal (`00:19`) → Skenario 2 Belum Pasti (`00:34`) → Skenario 3 Bukti Kuat `HELD → CANCELLED` (`00:50`) → Skenario 4 Kedaluwarsa (`01:14`) → AI Evidence Agent 5 Tool Calls (`01:28`) → Antrean Peninjauan HITL & Role Guard (`01:47`) → Audit Log & Arsitektur (`02:02`) → Penutup (`02:10`).
-> *(Catatan: video ini direkam sebelum agen AI diperbarui, sebelum seluruh tampilannya dirombak, dan sebelum ada Bayar QRIS serta tombol Tetap kirim, jadi layar di dalamnya sudah berbeda. Perlu direkam ulang sebelum penjurian.)*
+> **Video Demo (1280×720, 1:47, Live Gemini `gemini-3.5-flash-lite`, dengan caption alur Bahasa Indonesia):** [`docs/demo/REM_TANGAN_Demo.mp4`](docs/demo/REM_TANGAN_Demo.mp4)  
+> *Alur di dalam video:* Intro → Bayar QRIS Pertama `ID-SIM-2001` (`00:06`) → AI Evidence Agent Live Gemini (`00:18`, 14,8 detik tanpa fallback) → Antrean Peninjauan HITL & Modal Persetujuan (`00:42`) → Bayar QRIS Kedua `HELD` + Tuas Rem (`00:57`) → Jeda 15 detik selesai & `Tetap kirim` / Batal (`01:08`) → Transfer Normal `8801-0001` Zero-LLM (`01:23`) → Audit Log Append-Only (`01:30`) → Penutup (`01:41`).
 
 | # | Rekening Fiktif | Skenario | Hasil yang Diharapkan |
 | :-: | :--- | :--- | :--- |
@@ -177,7 +176,7 @@ Jumlah soalnya kecil dan semuanya fiktif, jadi angka ini tidak menggambarkan aku
 
 ## 9. License & Acknowledgments
 
-- **Lisensi:** MIT License (Hak kekayaan intelektual karya tetap milik tim peserta Tech League 2026).
+- **Lisensi:** [MIT License](LICENSE) (Hak kekayaan intelektual karya tetap milik tim peserta Tech League 2026).
 - **Data Sintetis:** 100% data rekening, merchant, merek, halaman, dan transaksi dibuat khusus untuk simulasi demo.
 - **Sumber Data:** pola kalimat halaman contoh meniru temuan sumber berikut, tanpa menyalin isi situs judi.
   - [Siaran pers PPATK, 4 Agustus 2026](https://ppatk.go.id/backend/assets/uploads/20260805025852.pdf): QRIS dipakai pada 87,66% transaksi deposit judi online di Semester I 2026.

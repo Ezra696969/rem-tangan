@@ -17,7 +17,7 @@ const SCENARIOS = [
   { acct: "8801-0003", label: "Bukti kuat", result: "Ditahan sebentar" },
   { acct: "8801-0004", label: "Bukti kedaluwarsa", result: "Terkirim, disarankan cek ulang" },
 ];
-const BANKS = ["Bank Nusantara Simulasi", "Bank Mandiri Simulasi", "BCA Simulasi", "DANA Simulasi", "OVO Simulasi"];
+const BANKS = ["Bank Nusantara Simulasi", "Bank Cakrawala Simulasi", "Bank Sinar Simulasi", "DompetKita Simulasi", "SakuPay Simulasi"];
 const HISTORY_PREVIEW = 6;
 
 export default function MobileBankingTab({ me, role, onRefresh, notify }: {
