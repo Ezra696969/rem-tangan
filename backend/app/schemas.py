@@ -29,6 +29,7 @@ class ReviewReasonType(str, Enum):
     CONFLICT = "CONFLICT"
     EXPIRED = "EXPIRED"
     USER_DISPUTE = "USER_DISPUTE"
+    AI_PROPOSAL = "AI_PROPOSAL"
 
 
 class ReviewStatus(str, Enum):
@@ -114,6 +115,9 @@ class TransactionOut(_ORM):
     hold_until: datetime | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
+    merchant_name: str | None = None  # hanya untuk merchant QRIS
+    review_status: str | None = None  # peninjauan yang diminta pengguna untuk transfer ini
+    review_notes: str | None = None  # alasan peninjau, terisi setelah diputuskan
 
 
 class EvidenceRecordOut(_ORM):
@@ -126,10 +130,34 @@ class EvidenceRecordOut(_ORM):
     source_doc_id: str | None = None
     source_name: str | None = None
     authorization_status: str | None = None
+    validated_by: str | None = None
     expires_at: datetime | None = None
     is_enabled: bool = True
     created_at: datetime | None = None
     updated_at: datetime | None = None
+
+
+class CitationOut(BaseModel):
+    doc_id: str
+    title: str | None = None
+    quote: str
+    page_text: str | None = None
+    age_days: int | None = None
+
+
+class AgentProposalOut(BaseModel):
+    """Usulan AI. `outcome` hanya terisi pada hasil langsung /api/agent/evaluate."""
+
+    destination: str
+    destination_type: str
+    holder_name: str | None = None
+    verdict: str
+    reasoning: str
+    citations: list[CitationOut] = Field(default_factory=list)
+    downgrade_reason: str | None = None
+    run_mode: str
+    outcome: str | None = None
+    created_at: datetime | None = None
 
 
 class ReviewItemOut(_ORM):
@@ -144,6 +172,7 @@ class ReviewItemOut(_ORM):
     created_at: datetime | None = None
     updated_at: datetime | None = None
     evidence_record: EvidenceRecordOut | None = None
+    proposal: AgentProposalOut | None = None
 
 
 class AuditLogOut(_ORM):
@@ -154,6 +183,7 @@ class AuditLogOut(_ORM):
     entity_type: str | None = None
     entity_id: str | None = None
     account_number: str | None = None
+    merchant_name: str | None = None
     details: Any = None
     created_at: datetime | None = None
 
@@ -216,6 +246,11 @@ class CancelResponse(BaseModel):
     account_balance: int
 
 
+class ResumeResponse(BaseModel):
+    transaction: TransactionOut
+    account_balance: int
+
+
 class RequestReviewRequest(BaseModel):
     reason: str | None = None
 
@@ -232,12 +267,15 @@ class SyntheticSourceOut(BaseModel):
     doc_id: str
     source_name: str
     published_at: str
-    target_account_hint: str
-    bank_hint: str
-    category: str
-    label: str
+    title: str
     raw_text: str
     authorization_status: str
+
+
+class TargetOut(BaseModel):
+    destination: str
+    destination_type: str
+    name: str
 
 
 class DemoAccountCardOut(BaseModel):
@@ -250,6 +288,7 @@ class DemoAccountCardOut(BaseModel):
 
 class SyntheticSourcesResponse(BaseModel):
     sources: list[SyntheticSourceOut]
+    targets: list[TargetOut]
     demo_accounts: list[DemoAccountCardOut]
 
 
@@ -271,12 +310,15 @@ class ToolCallOut(BaseModel):
 
 class AgentEvaluateResponse(BaseModel):
     run_mode: str
+    fallback_reason: str | None = None
     model_name: str
     account_number: str
     final_status: str
+    verdict: str
     summary: str
     duration_ms: int
     tool_calls: list[ToolCallOut]
+    proposals: list[AgentProposalOut] = Field(default_factory=list)
     evidence_record: EvidenceRecordOut | None = None
     review_item: ReviewItemOut | None = None
 
@@ -336,3 +378,4 @@ class HealthResponse(BaseModel):
     db_backend: str
     ai_mode: str
     model: str
+    ai_last_error: str | None = None

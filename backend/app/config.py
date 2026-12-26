@@ -11,10 +11,12 @@ except Exception:  # pragma: no cover - dotenv is a hard dependency normally
     pass
 
 
-DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./rem_tangan.db")
+DATABASE_URL: str = os.getenv("DATABASE_URL") or "sqlite:///./rem_tangan.db"
 GEMINI_API_KEY: str | None = os.getenv("GEMINI_API_KEY") or None
 GEMINI_API_KEY_FALLBACK: str | None = os.getenv("GEMINI_API_KEY_FALLBACK") or None
-GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL: str = os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite"
+# Jatah gratis gemini-3.5-flash-lite: 15 permintaan per menit (dicek 26 Des 2026).
+GEMINI_RPM: int = int(os.getenv("GEMINI_RPM") or 15)
 CORS_ORIGINS: list[str] = [
     origin.strip()
     for origin in os.getenv("CORS_ORIGINS", "*").split(",")

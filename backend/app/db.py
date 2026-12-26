@@ -51,7 +51,7 @@ def _id() -> str:
 
 
 # --------------------------------------------------------------------------
-# Models (7 tables)
+# Models (8 tables)
 # --------------------------------------------------------------------------
 class User(Base):
     __tablename__ = "users"
@@ -122,6 +122,25 @@ class ReviewQueue(Base):
     resolved_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class AgentProposal(Base):
+    """Usulan AI untuk peninjau. Hanya ditambah, tidak pernah diubah."""
+
+    __tablename__ = "agent_proposals"
+
+    id = Column(String(36), primary_key=True, default=_id)
+    destination = Column(String(64), nullable=False, index=True)
+    destination_type = Column(String(32), nullable=False)
+    holder_name = Column(String(255), nullable=True)
+    verdict = Column(String(32), nullable=False)
+    reasoning = Column(Text, nullable=False)
+    citations = Column(Text, nullable=False, default="[]")  # JSON: [{doc_id, quote}]
+    downgrade_reason = Column(Text, nullable=True)
+    run_mode = Column(String(32), nullable=False)
+    evidence_id = Column(String(36), ForeignKey("evidence_records.id", ondelete="SET NULL"), nullable=True)
+    review_id = Column(String(36), ForeignKey("review_queue.id", ondelete="SET NULL"), nullable=True, index=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
 
 
 class Transaction(Base):
@@ -214,10 +233,12 @@ SENDER_BALANCE = 5_000_000
 
 def _seed_evidence_and_reviews(db, now: datetime) -> None:
     """Idempotently create the 3 demo evidence records + their OPEN reviews."""
-    from app.synthetic_data import DEMO_EVIDENCE_SEED
+    from app.synthetic_data import DEMO_EVIDENCE_SEED, SYNTHETIC_BY_DOC_ID
 
     for spec in DEMO_EVIDENCE_SEED:
         existing = db.query(EvidenceRecord).filter_by(account_number=spec["account_number"]).first()
+        page = SYNTHETIC_BY_DOC_ID[spec["source_doc_id"]]
+        is_new = existing is None
         if existing is None:
             existing = EvidenceRecord(
                 id=spec["id"],
@@ -225,15 +246,16 @@ def _seed_evidence_and_reviews(db, now: datetime) -> None:
                 bank_name=spec.get("bank_name"),
                 status=spec["status"],
                 extracted_summary=spec.get("extracted_summary"),
-                raw_text=spec.get("raw_text"),
+                raw_text=page["raw_text"],
                 source_doc_id=spec.get("source_doc_id"),
-                source_name=spec.get("source_name"),
+                source_name=page["source_name"],
                 authorization_status="AUTHORIZED_SYNTHETIC",
                 expires_at=spec.get("expires_at")(),
                 is_enabled=True,
             )
             db.add(existing)
             db.flush()
+        review_id = None
         if spec.get("review_reason_type"):
             review_id = f"review-{spec['account_number']}"
             exists = db.query(ReviewQueue).filter_by(id=review_id).first()
@@ -248,6 +270,22 @@ def _seed_evidence_and_reviews(db, now: datetime) -> None:
                         status="OPEN",
                     )
                 )
+                db.flush()
+        if is_new:
+            proposal = spec["proposal"]
+            db.add(
+                AgentProposal(
+                    destination=spec["account_number"],
+                    destination_type="BANK_ACCOUNT",
+                    holder_name=proposal["holder_name"],
+                    verdict=proposal["verdict"],
+                    reasoning=spec["extracted_summary"],
+                    citations=json.dumps(proposal["citations"], ensure_ascii=False),
+                    run_mode="seed",
+                    evidence_id=existing.id,
+                    review_id=review_id,
+                )
+            )
 
 
 def init_db_and_seed() -> None:
@@ -309,10 +347,9 @@ def init_db_and_seed() -> None:
 
 def reset_all_demo(db) -> None:
     """Full demo reset: balance, protection, evidence, reviews, transactions."""
-    from app.synthetic_data import DEMO_EVIDENCE_SEED  # noqa: F401  (ensures import path ok)
-
     now = utcnow()
     # Delete children first (portable, no reliance on ON DELETE CASCADE).
+    db.query(AgentProposal).delete(synchronize_session=False)
     db.query(ReviewQueue).delete(synchronize_session=False)
     db.query(Transaction).delete(synchronize_session=False)
     db.query(EvidenceRecord).delete(synchronize_session=False)

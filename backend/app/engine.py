@@ -12,9 +12,17 @@ Decision table (matched on the target account's evidence record):
 Guardrail: amount, time-of-day and transfer frequency NEVER trigger a
 hold on their own — only strong, unexpired evidence about the *target*
 account can hold a transaction.
+
+Setelah ditahan (HELD), uang tidak pernah terkirim sendiri. Pengguna yang memilih:
+  - tetap kirim, hanya setelah jedanya habis  -> COMPLETED, saldo dipotong sekali
+  - batalkan                                  -> CANCELLED
+  - minta peninjauan                          -> UNDER_REVIEW, hanya bisa dibatalkan
+Keputusan peninjau mengembalikan transfer itu ke HELD. Kalau buktinya ditolak,
+jedanya langsung dianggap habis.
 """
 from __future__ import annotations
 
+import math
 from datetime import timedelta
 
 from sqlalchemy import update
@@ -37,12 +45,44 @@ class InsufficientFundsError(ValueError):
     pass
 
 
+def _take_balance(db, account: Account, amount: int) -> None:
+    """Potong saldo dalam satu perintah, hanya kalau saldonya cukup."""
+    result = db.execute(
+        update(Account)
+        .where(Account.id == account.id, Account.balance >= amount)
+        .values(balance=Account.balance - amount, updated_at=utcnow())
+        .execution_options(synchronize_session=False)
+    )
+    if result.rowcount != 1:
+        raise InsufficientFundsError("Saldo tidak mencukupi. Uangmu tidak berkurang.")
+    db.refresh(account)
+
+
+def _change_status(db, transaction: Transaction, *, allowed: tuple[str, ...], status: str, **values) -> bool:
+    """Ubah status hanya kalau di basis data statusnya masih salah satu dari `allowed`.
+
+    Dicek dan diubah dalam satu perintah, supaya dua klik atau dua layar yang
+    datang bersamaan tidak bisa sama-sama berhasil.
+    """
+    result = db.execute(
+        update(Transaction)
+        .where(Transaction.id == transaction.id, Transaction.status.in_(allowed))
+        .values(status=status, updated_at=utcnow(), **values)
+        .execution_options(synchronize_session=False)
+    )
+    db.refresh(transaction)
+    return result.rowcount == 1
+
+
 def _ensure_open_review(db, *, evidence_id, transaction_id, account_number, reason_type):
-    """Return an existing OPEN review for this evidence/account, or create one."""
+    """Return an existing OPEN review for this evidence/account, or create one.
+
+    Usulan AI yang masih menunggu ikut dipakai, supaya satu tujuan tidak muncul dobel.
+    """
     q = db.query(ReviewQueue).filter(
         ReviewQueue.status == "OPEN",
         ReviewQueue.account_number == account_number,
-        ReviewQueue.reason_type == reason_type,
+        ReviewQueue.reason_type != "USER_DISPUTE",
     )
     if evidence_id is not None:
         q = q.filter(ReviewQueue.evidence_id == evidence_id)
@@ -61,7 +101,7 @@ def _ensure_open_review(db, *, evidence_id, transaction_id, account_number, reas
     return review
 
 
-def _find_idempotent(db, idempotency_key: str | None):
+def find_idempotent(db, idempotency_key: str | None):
     if not idempotency_key:
         return None
     return db.query(Transaction).filter_by(idempotency_key=idempotency_key).first()
@@ -87,7 +127,7 @@ def process_transfer(
     now = utcnow()
 
     # --- Idempotency check (double-click safe) ---------------------------
-    replay = _find_idempotent(db, idempotency_key)
+    replay = find_idempotent(db, idempotency_key)
     if replay is not None:
         matched = None
         if replay.matched_evidence_id:
@@ -95,7 +135,7 @@ def process_transfer(
         return {
             "transaction": replay,
             "account_balance": sender_account.balance,
-            "message": "Transaksi duplikat terdeteksi (idempotency-key sama); mengembalikan transaksi yang sama tanpa memindahkan saldo lagi.",
+            "message": "Transaksi ini sudah tercatat sebelumnya. Saldo tidak dipotong lagi.",
             "disclaimer": NORMAL_DISCLAIMER if replay.engine_decision == "NORMAL" else None,
             "matched_evidence": matched,
             "replayed": True,
@@ -115,7 +155,7 @@ def process_transfer(
     status = "COMPLETED"
     hold_until = None
     matched = evidence if evidence_enabled else None
-    message = "Transfer selesai."
+    message = "Uang sudah terkirim."
     disclaimer: str | None = NORMAL_DISCLAIMER
     decrement = True
 
@@ -123,7 +163,7 @@ def process_transfer(
         decision = "NORMAL"
         status = "COMPLETED"
         matched = None
-        message = "Transfer selesai. Status normal bukan jaminan keamanan absolut."
+        message = "Uang sudah terkirim. Tidak ada bukti soal tujuan ini, tapi itu bukan jaminan aman."
         disclaimer = NORMAL_DISCLAIMER
         decrement = True
     elif evidence.status == "STRONG_EVIDENCE" and to_utc(evidence.expires_at) is not None and to_utc(evidence.expires_at) > now:  # type: ignore[operator]
@@ -132,8 +172,8 @@ def process_transfer(
         delay = int(protection.delay_seconds) if protection else 15
         hold_until = now + timedelta(seconds=delay)
         message = (
-            "Transaksi ditahan sementara karena ditemukan bukti kuat untuk rekening "
-            "tujuan. Saldo belum berubah; batalkan atau tunggu peninjauan."
+            "Uang belum berpindah karena ada bukti kuat soal tujuan ini. Setelah jeda "
+            "habis, kamu bisa tetap mengirim. Kamu juga bisa membatalkan atau minta peninjauan."
         )
         disclaimer = None
         decrement = False
@@ -144,8 +184,8 @@ def process_transfer(
         decision = "EXPIRED_IGNORED"
         status = "COMPLETED"
         message = (
-            "Bukti untuk rekening tujuan sudah kedaluwarsa sehingga diabaikan. "
-            "Transfer selesai; disarankan memeriksa ulang bukti (recheck)."
+            "Uang sudah terkirim. Bukti soal tujuan ini sudah kedaluwarsa, jadi tidak "
+            "dipakai dan masuk antrean untuk dicek ulang."
         )
         disclaimer = None
         decrement = True
@@ -153,26 +193,14 @@ def process_transfer(
         decision = "BELUM_PASTI"
         status = "COMPLETED"
         message = (
-            "Bukti untuk rekening tujuan belum pasti. Transfer tetap diselesaikan "
-            "tanpa penahanan dan dicatat untuk peninjauan."
+            "Uang sudah terkirim. Bukti soal tujuan ini belum pasti, jadi tidak ditahan "
+            "dan masuk antrean peninjauan."
         )
         disclaimer = None
         decrement = True
 
-    if decrement and amount > sender_account.balance:
-        raise InsufficientFundsError("Saldo tidak mencukupi untuk transfer ini.")
-
-    # --- Atomic balance decrement (only when completing) ------------------
     if decrement:
-        result = db.execute(
-            update(Account)
-            .where(Account.id == sender_account.id, Account.balance >= amount)
-            .values(balance=Account.balance - amount, updated_at=now)
-            .execution_options(synchronize_session=False)
-        )
-        if result.rowcount != 1:  # pragma: no cover - guarded by check above
-            raise InsufficientFundsError("Saldo tidak mencukupi untuk transfer ini.")
-        db.refresh(sender_account)
+        _take_balance(db, sender_account, amount)
 
     txn = Transaction(
         sender_account_id=sender_account.id,
@@ -221,7 +249,7 @@ def process_transfer(
             details={
                 "engine_decision": decision,
                 "matched_evidence_id": evidence.id if evidence else None,
-                "suggestion": "Silakan periksa ulang (recheck) bukti rekening tujuan yang telah kedaluwarsa.",
+                "suggestion": "Bukti soal tujuan ini sudah kedaluwarsa. Periksa ulang.",
             },
         )
 
@@ -252,13 +280,63 @@ def process_transfer(
     }
 
 
+_STATUS_TEXT = {
+    "COMPLETED": "sudah terkirim",
+    "CANCELLED": "sudah dibatalkan",
+    "UNDER_REVIEW": "sedang ditinjau",
+    "HELD": "masih ditahan",
+}
+
+
+def _already(transaction: Transaction, action: str) -> str:
+    return f"Transaksi ini {_STATUS_TEXT[transaction.status]}, jadi tidak bisa {action}."
+
+
+def resume_held_transaction(db, *, transaction: Transaction, sender_account: Account) -> Transaction:
+    """HELD -> COMPLETED atas permintaan pengguna, hanya setelah jedanya habis."""
+    hold_until = to_utc(transaction.hold_until)
+    if transaction.status == "HELD" and hold_until is not None:
+        left = math.ceil((hold_until - utcnow()).total_seconds())
+        if left > 0:
+            raise ValueError(f"Jedanya belum habis. Tunggu {left} detik lagi.")
+    # Statusnya direbut dulu, baru saldo dipotong. Klik kedua berhenti di sini.
+    if not _change_status(db, transaction, allowed=("HELD",), status="COMPLETED"):
+        raise ValueError(_already(transaction, "dilanjutkan"))
+    _take_balance(db, sender_account, transaction.amount)
+    write_audit(
+        db,
+        actor_type="USER",
+        actor_id=sender_account.user_id,
+        action="TRANSACTION_RESUMED",
+        entity_type="transaction",
+        entity_id=transaction.id,
+        account_number=transaction.target_account_number,
+        details={"amount": transaction.amount, "balance_after": sender_account.balance},
+    )
+    return transaction
+
+
+def return_disputed_transaction(db, *, review: ReviewQueue, evidence_is_strong: bool) -> Transaction | None:
+    """Kembalikan transfer yang ditinjau ke HELD sesuai keputusan peninjau.
+
+    Bukti ditolak: jedanya dianggap habis, pengguna bisa langsung melanjutkan.
+    Bukti tetap kuat: jeda semula tetap berlaku.
+    Transfer yang keburu dibatalkan tidak dihidupkan lagi.
+    """
+    if review.reason_type != "USER_DISPUTE" or not review.transaction_id:
+        return None
+    transaction = db.query(Transaction).filter_by(id=review.transaction_id).first()
+    if transaction is None:
+        return None
+    values = {} if evidence_is_strong else {"hold_until": utcnow()}
+    _change_status(db, transaction, allowed=("UNDER_REVIEW",), status="HELD", **values)
+    return transaction
+
+
 def cancel_held_transaction(db, *, transaction: Transaction, sender_account: Account) -> Transaction:
     """HELD/UNDER_REVIEW -> CANCELLED. Balance is strictly unchanged."""
-    if transaction.status not in ("HELD", "UNDER_REVIEW"):
-        raise ValueError("Hanya transaksi HELD atau UNDER_REVIEW yang dapat dibatalkan.")
-    transaction.status = "CANCELLED"
-    transaction.updated_at = utcnow()
-    db.flush()
+    if not _change_status(db, transaction, allowed=("HELD", "UNDER_REVIEW"), status="CANCELLED"):
+        raise ValueError(_already(transaction, "dibatalkan"))
     write_audit(
         db,
         actor_type="USER",
@@ -273,9 +351,13 @@ def cancel_held_transaction(db, *, transaction: Transaction, sender_account: Acc
 
 
 def request_transaction_review(db, *, transaction: Transaction, sender_account: Account, reason: str | None = None) -> ReviewQueue:
-    """Create USER_DISPUTE review and move transaction to UNDER_REVIEW. Balance unchanged."""
-    if transaction.status == "CANCELLED":
-        raise ValueError("Transaksi yang sudah dibatalkan tidak dapat diminta peninjauan.")
+    """Create USER_DISPUTE review and move transaction to UNDER_REVIEW. Balance unchanged.
+
+    Hanya untuk transfer yang sedang ditahan. Kalau transfer yang sudah terkirim
+    boleh masuk sini, uangnya bisa terpotong dua kali saat dilanjutkan.
+    """
+    if not _change_status(db, transaction, allowed=("HELD",), status="UNDER_REVIEW"):
+        raise ValueError(_already(transaction, "ditinjau"))
     review = ReviewQueue(
         evidence_id=transaction.matched_evidence_id,
         transaction_id=transaction.id,
@@ -285,9 +367,6 @@ def request_transaction_review(db, *, transaction: Transaction, sender_account: 
         reviewer_notes=reason,
     )
     db.add(review)
-    db.flush()
-    transaction.status = "UNDER_REVIEW"
-    transaction.updated_at = utcnow()
     db.flush()
     write_audit(
         db,
