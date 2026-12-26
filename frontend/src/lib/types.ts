@@ -1,12 +1,14 @@
 // Matches API_CONTRACT.md verbatim (snake_case JSON)
 export type Role = "END_USER" | "REVIEWER" | "ADMIN";
 export type EvidenceStatus = "STRONG_EVIDENCE" | "UNCERTAIN" | "EXPIRED" | "REJECTED";
-export type ReviewReasonType = "INCOMPLETE" | "CONFLICT" | "EXPIRED" | "USER_DISPUTE";
+export type ReviewReasonType = "INCOMPLETE" | "CONFLICT" | "EXPIRED" | "USER_DISPUTE" | "AI_PROPOSAL";
 export type ReviewStatus = "OPEN" | "APPROVED" | "REJECTED" | "RECHECK_REQUESTED";
 export type EngineDecision = "NORMAL" | "BELUM_PASTI" | "BUKTI_KUAT" | "EXPIRED_IGNORED";
 export type TransactionStatus = "COMPLETED" | "HELD" | "CANCELLED" | "UNDER_REVIEW";
 export type ActorType = "USER" | "AI_AGENT" | "ENGINE" | "REVIEWER";
-export type AgentFinalStatus = "STRONG_EVIDENCE" | "UNCERTAIN" | "EXPIRED" | "NORMAL";
+export type AgentFinalStatus = EvidenceStatus | "NORMAL";
+export type Verdict = "LIKELY_DEPOSIT" | "UNCLEAR" | "NO_EVIDENCE";
+export type DestinationType = "BANK_ACCOUNT" | "QRIS_MERCHANT";
 export type AiMode = "gemini" | "local-demo";
 export type DbBackend = "sqlite" | "postgres";
 
@@ -21,6 +23,7 @@ export interface Transaction {
   amount: number; note: string | null; engine_decision: EngineDecision;
   matched_evidence_id: string | null; status: TransactionStatus;
   hold_until: string | null; created_at: string; updated_at: string;
+  merchant_name: string | null; review_status: ReviewStatus | null; review_notes: string | null;
 }
 export interface EvidenceRecord {
   id: string;
@@ -36,6 +39,12 @@ export interface EvidenceRecord {
   // allow extra backend fields without breaking types
   [key: string]: unknown;
 }
+export interface Citation { doc_id: string; title: string | null; quote: string; page_text: string | null; age_days: number | null }
+export interface AgentProposal {
+  destination: string; destination_type: DestinationType; holder_name: string | null;
+  verdict: Verdict; reasoning: string; citations: Citation[]; downgrade_reason: string | null;
+  run_mode: AiMode | "seed"; outcome: "SENT_TO_REVIEW" | "ALREADY_DECIDED" | null; created_at: string | null;
+}
 export interface ReviewItem {
   id: string;
   account_number: string;
@@ -43,8 +52,7 @@ export interface ReviewItem {
   status: ReviewStatus;
   transaction_id?: string | null;
   evidence_id?: string | null;
-  agent_notes?: string | null;
-  ai_notes?: string | null;
+  proposal?: AgentProposal | null;
   reviewer_notes?: string | null;
   evidence_record?: EvidenceRecord | null;
   created_at: string;
@@ -57,6 +65,7 @@ export interface AuditLog {
   actor_id?: string | null;
   action: string;
   account_number?: string | null;
+  merchant_name?: string | null;
   entity_type?: string | null;
   entity_id?: string | null;
   payload?: Record<string, unknown> | null;
@@ -64,7 +73,7 @@ export interface AuditLog {
   created_at: string;
   [key: string]: unknown;
 }
-export interface Health { status: string; db_backend: DbBackend; ai_mode: AiMode; model: string }
+export interface Health { status: string; db_backend: DbBackend; ai_mode: AiMode; model: string; ai_last_error: string | null }
 export interface MeAccount {
   user: User; account: Account; protection: Protection; transactions: Transaction[];
   capabilities: { db_backend: DbBackend; ai_mode: AiMode; model: string };
@@ -74,10 +83,10 @@ export interface TransferResponse {
   disclaimer: string | null; matched_evidence: EvidenceRecord | null;
 }
 export interface SyntheticSource {
-  doc_id: string; source_name: string; published_at: string; target_account_hint: string;
-  bank_hint: string; category: "valid" | "incomplete" | "conflict" | "expired" | "normal";
-  label: string; raw_text: string; authorization_status: "AUTHORIZED_SYNTHETIC";
+  doc_id: string; title: string; source_name: string; published_at: string;
+  raw_text: string; authorization_status: "AUTHORIZED_SYNTHETIC";
 }
+export interface AgentTarget { destination: string; destination_type: DestinationType; name: string }
 export interface DemoAccountCard {
   account_number: string;
   label?: string;
@@ -85,11 +94,11 @@ export interface DemoAccountCard {
   scenario?: string;
   [key: string]: unknown;
 }
-export interface SyntheticSourcesResponse { sources: SyntheticSource[]; demo_accounts: DemoAccountCard[] }
+export interface SyntheticSourcesResponse { sources: SyntheticSource[]; targets: AgentTarget[]; demo_accounts: DemoAccountCard[] }
 export interface ToolCall { step: number; tool_name: string; input: Record<string, unknown>; output: Record<string, unknown>; duration_ms: number }
 export interface AgentEvaluateResponse {
-  run_mode: AiMode; model_name: string; account_number: string;
-  final_status: AgentFinalStatus; summary: string; duration_ms: number;
+  run_mode: AiMode; fallback_reason: string | null; model_name: string; account_number: string;
+  final_status: AgentFinalStatus; verdict: Verdict; proposals: AgentProposal[]; summary: string; duration_ms: number;
   tool_calls: ToolCall[]; evidence_record: EvidenceRecord | null; review_item: ReviewItem | null;
 }
 export interface ResolveReviewResponse {

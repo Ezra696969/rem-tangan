@@ -1,190 +1,156 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { Bot, Play, ChevronDown, ChevronRight, Wrench, CheckCircle2, ShieldCheck, CircleDashed, CircleAlert, Ban, Info } from "lucide-react";
-import type { AgentEvaluateResponse, Role, SyntheticSource } from "@/lib/types";
+import { ChevronDown, LoaderCircle, TriangleAlert } from "lucide-react";
+import type { AgentEvaluateResponse, AgentTarget, DestinationType, Role, SyntheticSource, ToolCall } from "@/lib/types";
 import { api, ApiError } from "@/lib/api";
-import { formatDateTime, evidenceLabel, evidenceTone, type Tone } from "@/lib/format";
-import { Card, CardHeader, EmptyState, JsonView, NoteBox, StatusPill, btnPrimary, inputCls, labelCls } from "./ui";
+import { destinationLabel, verdictLabel, verdictTone } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import ProposalView from "./ProposalView";
+import { Button, EmptyState, JsonView, Note, Panel, PanelHeader, Segmented, Status } from "./ui";
 
-const CARDS: { acct: string; title: string; desc: string; tone: Tone; pill: string; icon: React.ReactNode }[] = [
-  { acct: "8801-0001", title: "NORMAL", desc: "Tanpa bukti terdaftar — transfer langsung selesai.", tone: "ok", pill: "Normal", icon: <CheckCircle2 className="h-5 w-5 text-[#0f9a5a]" /> },
-  { acct: "8801-0002", title: "BELUM PASTI / Konflik", desc: "Dokumen incomplete/conflict → antrean review, tidak auto-hold.", tone: "warn", pill: "Belum pasti", icon: <CircleAlert className="h-5 w-5 text-[#b86e00]" /> },
-  { acct: "8801-0003", title: "BUKTI KUAT", desc: "Bukti valid & belum kedaluwarsa → transfer HELD.", tone: "bad", pill: "Bukti kuat", icon: <ShieldCheck className="h-5 w-5 text-[#d23a2e]" /> },
-  { acct: "8801-0004", title: "KEDALUWARSA", desc: "expires_at lampau → diabaikan engine, recheck queue.", tone: "neutral", pill: "Kedaluwarsa", icon: <Ban className="h-5 w-5 text-[#8790a2]" /> },
-];
-const CAT_TONE: Record<string, Tone> = { valid: "bad", incomplete: "warn", conflict: "warn", expired: "neutral", normal: "ok" };
+type Mode = "target" | "page";
+const GROUPS: DestinationType[] = ["QRIS_MERCHANT", "BANK_ACCOUNT"];
 
-export default function AgentLabTab({ role, notify, onDone }: { role: Role; notify: (m: string, ok?: boolean) => void; onDone?: () => void }) {
+/** Langkah agen dalam kalimat biasa. Data mentahnya tetap bisa dibuka. */
+function describeStep(tc: ToolCall): string {
+  const input = tc.input as Record<string, string>;
+  const out = tc.output as Record<string, unknown>;
+  if (out.error) return `Langkah gagal: ${String(out.error)}`;
+  switch (tc.tool_name) {
+    case "search_pages": return `Mencari “${input.query}”, ketemu ${String(out.count)} halaman`;
+    case "read_page": return `Membaca ${input.doc_id}: ${String(out.title)}`;
+    case "check_past_decisions": return out.found ? `Mengecek catatan lama ${String(out.destination)}: sudah ada` : `Mengecek catatan lama ${String(out.destination)}: belum ada`;
+    case "propose_destination": return out.accepted ? `Mengusulkan ${String(out.destination)} ke peninjau` : "Usulan ditolak pengecekan sistem, AI harus memperbaiki";
+    case "finish_without_proposal": return out.accepted ? "Selesai tanpa usulan" : "Belum boleh menyimpulkan";
+    default: return tc.tool_name;
+  }
+}
+
+export default function AgentLabTab({ role, notify, onDone, onOpenReviews }: {
+  role: Role; notify: (m: string, ok?: boolean) => void; onDone: () => void; onOpenReviews: () => void;
+}) {
   const [sources, setSources] = useState<SyntheticSource[]>([]);
-  const [selectedAcct, setSelectedAcct] = useState<string>("8801-0003");
-  const [selectedDoc, setSelectedDoc] = useState<string>("");
-  const [catFilter, setCatFilter] = useState("");
-  const [running, setRunning] = useState(false);
+  const [targets, setTargets] = useState<AgentTarget[]>([]);
+  const [loadError, setLoadError] = useState(false);
+  const [mode, setMode] = useState<Mode>("target");
+  const [target, setTarget] = useState("ID-SIM-2001");
+  const [page, setPage] = useState("HAL-03");
+  const [running, setRunning] = useState<string | null>(null);
   const [result, setResult] = useState<AgentEvaluateResponse | null>(null);
-  const [openStep, setOpenStep] = useState<number | null>(1);
+  const [openStep, setOpenStep] = useState<number | null>(null);
 
   const load = useCallback(async () => {
-    try { const r = await api.getSyntheticSources(role); setSources(r.sources); }
-    catch (e) { notify(e instanceof ApiError ? e.message : "Gagal memuat synthetic sources.", false); }
-  }, [role, notify]);
+    try { const r = await api.getSyntheticSources(role); setSources(r.sources); setTargets(r.targets); setLoadError(false); }
+    catch { setLoadError(true); }
+  }, [role]);
   useEffect(() => { load(); }, [load]);
 
+  const subject = mode === "page" ? page : target;
+
   async function run() {
-    setRunning(true); setResult(null);
+    setRunning(subject); setResult(null); setOpenStep(null);
     try {
-      // Prefer doc_id when a specific source is selected; otherwise account_number drives the 5-tool flow.
-      const body = selectedDoc ? { account_number: selectedAcct || null, doc_id: selectedDoc } : { account_number: selectedAcct || null, doc_id: null };
-      const res = await api.evaluateAgent(body, role);
-      setResult(res); setOpenStep(1);
-      notify(`Agent selesai: ${res.final_status} dalam ${res.duration_ms} ms (${res.run_mode}).`);
-      onDone?.();
-    } catch (e) { notify(e instanceof ApiError ? e.message : "Agent gagal berjalan.", false); }
-    finally { setRunning(false); }
+      const res = await api.evaluateAgent(mode === "page" ? { doc_id: page } : { account_number: target }, role);
+      setResult(res);
+      notify(`Penyelidikan ${subject} selesai${res.fallback_reason ? " dengan mode cadangan" : ""}.`);
+      onDone();
+    } catch (e) { notify(e instanceof ApiError ? e.message : "Penyelidikan gagal. Coba lagi.", false); }
+    finally { setRunning(null); }
   }
 
-  const shown = sources.filter(s => !catFilter || s.category === catFilter);
+  const rowCls = (selected: boolean) => cn("block w-full rounded-[10px] px-3 py-2.5 text-start transition-colors hover:bg-raised", selected && "bg-raised");
+  const sentToReview = result?.proposals.some(p => p.outcome === "SENT_TO_REVIEW");
 
   return (
-    <div className="space-y-5">
-      {/* 4 scenario cards — clean white, dot pill, no side stripes */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {CARDS.map(c => {
-          const selected = selectedAcct === c.acct && !selectedDoc;
-          return (
-            <button key={c.acct} onClick={() => { setSelectedAcct(c.acct); setSelectedDoc(""); }}
-              className={cn(
-                "rounded-[16px] border border-[#e6e9f0] bg-white p-5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-all hover:-translate-y-0.5 hover:shadow-[0_12px_32px_rgba(16,24,40,0.12),0_0_0_1px_rgba(16,24,40,0.05)]",
-                selected && "border-[#c6dcf5] bg-[#eaf2fc]/60 ring-1 ring-[#c6dcf5]",
-              )}>
-              <div className="flex items-center justify-between"><span className="font-mono text-[14px] font-extrabold text-[#101828]">{c.acct}</span>{c.icon}</div>
-              <div className="mt-1.5 text-[15px] font-bold text-[#101828]">{c.title}</div>
-              <p className="mt-1 text-[12.5px] leading-relaxed text-[#5b6476]">{c.desc}</p>
-              <div className="mt-3"><StatusPill tone={c.tone}>{selected ? "Terpilih" : c.pill}</StatusPill></div>
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <Panel>
+        <PanelHeader title="Mulai dari mana?" sub="Semua halaman, nama, dan nomor di sini fiktif" />
+        <Segmented<Mode> label="Titik awal penyelidikan" value={mode} onChange={setMode} className="flex"
+          options={[{ value: "target", label: "Rekening atau QRIS" }, { value: "page", label: "Halaman web" }]} />
+
+        <div role="group" tabIndex={0} aria-label={mode === "target" ? "Daftar tujuan" : "Daftar halaman"} className="-mx-3 mt-4 max-h-[400px] overflow-y-auto overscroll-contain rounded-[10px]">
+          {loadError ? (
+            <div className="px-3"><EmptyState title="Halaman contoh belum bisa dimuat" action={<Button size="sm" onClick={load}>Muat lagi</Button>}>Cek sambungan ke server.</EmptyState></div>
+          ) : mode === "target" ? GROUPS.map(type => (
+            <div key={type} className="mb-4 last:mb-0">
+              <p className="mb-1 px-3 text-[13px] text-ink-3">{destinationLabel[type]}</p>
+              {targets.filter(t => t.destination_type === type).map(t => (
+                <button key={t.destination} type="button" aria-pressed={target === t.destination} onClick={() => setTarget(t.destination)} className={rowCls(target === t.destination)}>
+                  <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span className="min-w-0 break-words font-medium">{t.name}</span>
+                    <span className="font-mono text-[13px] text-ink-2">{t.destination}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )) : sources.map(s => (
+            <button key={s.doc_id} type="button" aria-pressed={page === s.doc_id} onClick={() => setPage(s.doc_id)} className={rowCls(page === s.doc_id)}>
+              <span className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0 break-words font-medium">{s.title}</span>
+                <span className="flex-none font-mono text-[13px] text-ink-2">{s.doc_id}</span>
+              </span>
+              <span className={cn("mt-1 block whitespace-pre-wrap break-words text-[13px] text-ink-2", page !== s.doc_id && "line-clamp-2")}>{s.raw_text}</span>
             </button>
-          );
-        })}
-      </div>
+          ))}
+        </div>
 
-      {/* g-21: source picker (left) · trace (right) */}
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-        <Card>
-          <CardHeader
-            title={<span className="flex items-center gap-2"><Bot className="h-5 w-5 text-[#0a66c2]" /> Synthetic Sources Selector</span>}
-            sub={`${sources.length} dokumen terkurasi, 100% sintetis — pilih dokumen spesifik, atau kosongkan untuk alur berbasis nomor rekening.`}
-          />
-          <div className="grid gap-3 sm:grid-cols-[200px_1fr]">
-            <div><label className={labelCls}>Filter kategori</label>
-              <select className={inputCls} value={catFilter} onChange={e => setCatFilter(e.target.value)}>
-                <option value="">Semua kategori</option>
-                {["valid", "incomplete", "conflict", "expired", "normal"].map(c => <option key={c} value={c}>{c}</option>)}
-              </select></div>
-            <div><label className={labelCls}>Dokumen (doc_id)</label>
-              <select className={inputCls} value={selectedDoc} onChange={e => { setSelectedDoc(e.target.value); const s = sources.find(x => x.doc_id === e.target.value); if (s) setSelectedAcct(s.target_account_hint); }}>
-                <option value="">— Berbasis nomor rekening ({selectedAcct}) —</option>
-                {shown.map(s => <option key={s.doc_id} value={s.doc_id}>{s.doc_id} · {s.target_account_hint} · {s.category} — {s.label}</option>)}
-              </select></div>
-          </div>
+        <Button variant="primary" size="lg" disabled={!!running || targets.length === 0} onClick={run} className="mt-5 w-full">
+          {running ? `Menyelidiki ${running}…` : `Selidiki ${subject}`}
+        </Button>
+      </Panel>
 
-          {shown.length > 0 && (
-            <div className="mt-4">
-              {shown.slice(0, 18).map(s => {
-                const selected = selectedDoc === s.doc_id;
+      <Panel>
+        <PanelHeader
+          title="Hasil penyelidikan"
+          sub={result ? `${result.account_number ? `${result.account_number}, ` : ""}${result.run_mode === "gemini" ? result.model_name : "mode cadangan tanpa AI"}, ${(result.duration_ms / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} detik` : undefined}
+          action={result && result.proposals.length === 0 && <Status tone={verdictTone[result.verdict]}>{verdictLabel[result.verdict]}</Status>}
+        />
+        <div aria-live="polite">
+          {running && (
+            <div className="flex items-start gap-3 text-ink-2">
+              <LoaderCircle className="mt-0.5 h-[18px] w-[18px] flex-none animate-spin" />
+              <p>AI sedang mencari dan membaca halaman. Biasanya belasan detik, bisa sampai dua menit kalau antrean Gemini penuh. Kamu boleh membuka layar lain sambil menunggu.</p>
+            </div>
+          )}
+          {!result && !running && (
+            <EmptyState title="Belum ada penyelidikan">Pilih titik awal, lalu tekan Selidiki. AI akan membaca halaman contoh, mencocokkan nomornya, dan mengirim usulan ke peninjau.</EmptyState>
+          )}
+          {result && (
+            <div>
+              {result.fallback_reason && (
+                <Note tone="bad" icon={<TriangleAlert className="h-[18px] w-[18px]" />} className="mb-5">
+                  <p className="font-medium">AI tidak dipakai kali ini</p>
+                  <p className="mt-1">{result.fallback_reason} Hasil di bawah memakai aturan kata kunci sederhana, jadi lebih mudah keliru.</p>
+                </Note>
+              )}
+              <p className="max-w-[70ch] break-words text-[15px] leading-[22px]">{result.summary}</p>
+              {result.proposals.map(p => <div key={p.destination} className="mt-6 border-t border-line pt-6"><ProposalView proposal={p} /></div>)}
+              {sentToReview && <Button onClick={onOpenReviews} className="mt-4">Buka antrean peninjauan</Button>}
+            </div>
+          )}
+        </div>
+
+        {result && (
+          <div className="mt-6 border-t border-line pt-6">
+            <h3 className="font-medium">Langkah yang diambil</h3>
+            <ol className="-mx-3 mt-2">
+              {result.tool_calls.map(tc => {
+                const open = openStep === tc.step;
                 return (
-                  <button key={s.doc_id} onClick={() => { setSelectedDoc(s.doc_id); setSelectedAcct(s.target_account_hint); }}
-                    className={cn("flex w-full items-start gap-3 border-t border-[#e6e9f0] py-3 text-left first:border-t-0 first:pt-[2px] group rounded-[11px] px-2 -mx-2 hover:bg-[#f7f8fb]", selected && "bg-[#eaf2fc]/60")}>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono text-[12px] font-bold text-[#101828] group-hover:text-[#0a66c2]">{s.doc_id}</span>
-                        <StatusPill tone={CAT_TONE[s.category] ?? "neutral"}>{s.category}</StatusPill>
-                      </span>
-                      <span className="mt-1 block text-[13px] font-semibold leading-snug text-[#101828]">{s.label}</span>
-                      <span className="mt-0.5 block text-[11.5px] text-[#8790a2]">{s.source_name} · {formatDateTime(s.published_at)} · → {s.target_account_hint} ({s.bank_hint})</span>
-                      <span className="mt-1 line-clamp-2 block text-[11.5px] leading-relaxed text-[#5b6476]">{s.raw_text}</span>
-                      <span className="mt-1 block text-[10.5px] font-semibold text-[#0f9a5a]">{s.authorization_status}</span>
-                    </span>
-                  </button>
+                  <li key={tc.step}>
+                    <button type="button" aria-expanded={open} onClick={() => setOpenStep(open ? null : tc.step)} className="flex min-h-10 w-full items-start gap-3 rounded-[10px] px-3 py-2.5 text-start transition-colors hover:bg-raised">
+                      <span className="w-4 flex-none text-end text-ink-3">{tc.step}</span>
+                      <span className="min-w-0 flex-1 break-words">{describeStep(tc)}</span>
+                      <ChevronDown className={cn("mt-0.5 h-4 w-4 flex-none text-ink-3 transition-transform duration-150", open && "rotate-180")} />
+                    </button>
+                    {open && <div className="mb-3 ms-10 me-3"><p className="mb-2 font-mono text-[12px] text-ink-3">{tc.tool_name}</p><JsonView data={{ input: tc.input, output: tc.output }} /></div>}
+                  </li>
                 );
               })}
-            </div>
-          )}
-
-          <div className="mt-5">
-            <button disabled={running} onClick={run} className={cn(btnPrimary, "h-[48px] w-full text-[15px] sm:w-auto sm:px-8")}>
-              <Play className="h-5 w-5" /> {running ? "Agent berjalan…" : "Jalankan AI Evidence Agent"}
-            </button>
-            <NoteBox icon={<Info className="h-4 w-4" />} className="mt-4">
-              POST /api/agent/evaluate — Gemini Function Calling bila kunci tersedia, selain itu state-machine lokal 5-tool yang transparan (input/output tiap langkah terlihat di trace).
-            </NoteBox>
+            </ol>
           </div>
-        </Card>
-
-        {/* Tool-call trace */}
-        <Card>
-          <CardHeader
-            title="Tool-Call Trace"
-            sub={result ? `${result.run_mode} · ${result.model_name} · ${result.duration_ms} ms · → ${result.account_number}` : "Input/output tiap tool call, terbuka penuh."}
-            action={result && (
-              <StatusPill tone={result.final_status === "STRONG_EVIDENCE" ? "bad" : result.final_status === "NORMAL" ? "ok" : result.final_status === "EXPIRED" ? "neutral" : "warn"}>
-                {result.final_status === "NORMAL" ? "NORMAL" : evidenceLabel[result.final_status]}
-              </StatusPill>
-            )}
-          />
-
-          {running && (
-            <div className="flex items-center gap-3 text-[13px] text-[#5b6476]">
-              <CircleDashed className="h-5 w-5 animate-spin text-[#0a66c2]" /> Menjalankan tool calls… setiap langkah akan muncul dengan input/output & durasi.
-            </div>
-          )}
-
-          {result && (
-            <>
-              <div className="rounded-[11px] bg-[#f7f8fb] p-3 text-[13px] leading-relaxed text-[#5b6476]">{result.summary}</div>
-              {result.evidence_record && (
-                <p className="mt-3 flex flex-wrap items-center gap-1.5 text-[12.5px] text-[#5b6476]">
-                  Evidence record dibuat: <StatusPill tone={evidenceTone[result.evidence_record.status]}>{evidenceLabel[result.evidence_record.status]}</StatusPill>
-                  <span>{result.evidence_record.extracted_summary ?? ""}</span>
-                </p>
-              )}
-              {result.review_item && (
-                <p className="mt-2 flex flex-wrap items-center gap-1.5 text-[12.5px] text-[#5b6476]">
-                  Review item: <StatusPill tone="warn">{result.review_item.reason_type} · {result.review_item.status}</StatusPill> — tindak lanjuti di tab Antrean Peninjauan.
-                </p>
-              )}
-
-              <ol className="mt-4">
-                {result.tool_calls.map(tc => {
-                  const open = openStep === tc.step;
-                  return (
-                    <li key={tc.step} className="border-t border-[#e6e9f0] first:border-t-0">
-                      <button onClick={() => setOpenStep(open ? null : tc.step)} className="flex w-full flex-wrap items-center gap-2.5 py-3 text-left first:pt-[2px] hover:bg-[#f7f8fb] rounded-[10px] px-2 -mx-2">
-                        <span className="flex h-[26px] w-[26px] flex-none items-center justify-center rounded-full bg-[#eaf2fc] text-[12px] font-extrabold text-[#0a66c2]">{tc.step}</span>
-                        <Wrench className="h-4 w-4 flex-none text-[#8790a2]" />
-                        <span className="font-mono text-[13px] font-bold text-[#101828]">{tc.tool_name}</span>
-                        <span className="inline-flex h-[22px] items-center rounded-full bg-[#eef1f6] px-2 text-[11px] font-semibold text-[#5b6476]">{tc.duration_ms} ms</span>
-                        <span className="ml-auto text-[#8790a2]">{open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</span>
-                      </button>
-                      {open && (
-                        <div className="row-in mb-3 grid gap-3 rounded-[12px] border border-[#e6e9f0] bg-[#f7f8fb] p-3 md:grid-cols-2">
-                          <div><div className="mb-1.5 text-[11px] font-bold tracking-wide text-[#8790a2]">INPUT</div><JsonView data={tc.input} /></div>
-                          <div><div className="mb-1.5 text-[11px] font-bold tracking-wide text-[#8790a2]">OUTPUT</div><JsonView data={tc.output} /></div>
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
-              {result.tool_calls.length === 0 && <EmptyState>Agent tidak mengembalikan tool calls.</EmptyState>}
-            </>
-          )}
-
-          {!result && !running && (
-            <EmptyState icon={<Bot className="h-6 w-6 text-[#8790a2]" />}>
-              Pilih kartu skenario atau dokumen sintetis, lalu klik <strong className="text-[#101828]">“Jalankan AI Evidence Agent”</strong> — trace tiap tool call akan muncul di sini.
-            </EmptyState>
-          )}
-        </Card>
-      </div>
+        )}
+      </Panel>
     </div>
   );
 }

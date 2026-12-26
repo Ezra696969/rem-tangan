@@ -1,78 +1,85 @@
 @import "tailwindcss";
 
-/* SIBUKER design tokens (ported from sibuker public/css/panel.css) */
-:root {
-  color-scheme: light;
-  --bg: #f3f5f9;
-  --side: #ffffff;
-  --surface: #ffffff;
-  --surface-2: #f7f8fb;
-  --surface-3: #eef1f6;
-  --line: #e6e9f0;
-  --line-strong: #d7dce5;
-  --text: #101828;
-  --muted: #5b6476;
-  --faint: #8790a2;
-  --primary: #0a66c2;
-  --primary-h: #08559f;
-  --primary-soft: #eaf2fc;
-  --primary-line: #c6dcf5;
-  --ok: #0f9a5a;
-  --ok-soft: #e6f6ee;
-  --warn: #b86e00;
-  --warn-soft: #fef3df;
-  --bad: #d23a2e;
-  --bad-soft: #fdecea;
-  --track: #eef1f7;
-  --e1: 0 1px 2px rgba(16, 24, 40, 0.04);
-  --e3: 0 12px 32px rgba(16, 24, 40, 0.12), 0 0 0 1px rgba(16, 24, 40, 0.05);
-  --ease: cubic-bezier(0.23, 1, 0.32, 1);
-  --r-card: 16px;
-}
-
+/*
+ * Semua permukaan netral. Kuning rem (brake) hanya punya satu arti: ditahan.
+ * Jangan dipakai untuk hiasan atau tombol biasa.
+ */
 @theme {
-  --color-primary: #0a66c2;
-  --color-primary-h: #08559f;
-  --color-primary-soft: #eaf2fc;
-  --color-ink: #101828;
-  --color-page: #f3f5f9;
-  --color-line: #e6e9f0;
-  --color-muted-ink: #5b6476;
-  --color-faint: #8790a2;
-  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  --color-page: #f6f6f4;
+  --color-surface: #ffffff;
+  --color-raised: #efefec;
+  --color-line: #e3e3df;
+  --color-control: #8c8c86;
+
+  --color-ink: #1b1b19;
+  --color-ink-2: #51514d;
+  --color-ink-3: #6a6a65;
+  --color-ink-hover: #363632;
+  --color-mark: #dcdcd5;
+
+  --color-brake: #f5a80c;
+  --color-brake-ink: #855000;
+
+  --color-ok: #1b6f49;
+  --color-bad: #b02a20;
+  --color-bad-hover: #93221a;
+  --color-bad-soft: #fbecea;
+
+  /* Konsol gelap: kepala ponsel dan tuas rem */
+  --color-console: #1d1d1b;
+  --color-console-2: #2b2b28;
+  --color-console-line: #454540;
+  --color-console-ink: #f4f3ef;
+  --color-console-ink-2: #b9b7b0;
+
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, Consolas, monospace;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-html {
-  background: var(--bg);
-  scrollbar-color: var(--line-strong) transparent;
-  scrollbar-width: thin;
+@layer base {
+  html { color-scheme: light; background: var(--color-page); scroll-padding-block-start: 80px; }
+  body {
+    background: var(--color-page);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 20px;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Di layer base, supaya kelas Tailwind seperti text-white tetap menang. */
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  button:disabled { cursor: not-allowed; }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  ::selection { background: var(--color-ink); color: #fff; }
+  input, textarea { caret-color: var(--color-ink); }
+  :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+  .on-console :focus-visible { outline-color: var(--color-console-ink); }
+  /* Judul yang menerima fokus lewat kode, bukan lewat Tab. */
+  [tabindex="-1"]:focus { outline: none; }
+  * { scrollbar-width: thin; scrollbar-color: #c4c4be transparent; }
+  .lucide { stroke-width: 1.5; }
 }
-body {
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--font-jakarta), ui-sans-serif, system-ui, "Segoe UI", Roboto, Arial, sans-serif;
-  font-size: 14px;
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
-  font-variant-numeric: tabular-nums;
-}
-button, input, select, textarea { font: inherit; color: inherit; }
-button { cursor: pointer; }
-:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 8px; }
 
-/* SIBUKER entrance motion */
-@keyframes muncul {
-  from { opacity: 0; transform: translateY(6px); }
-}
-.content-in { animation: muncul 0.3s var(--ease) backwards; }
-@keyframes muncul-row {
-  from { opacity: 0; transform: translateY(-4px); }
-}
-.row-in { animation: muncul-row 0.22s var(--ease) backwards; }
+/* Dialog bawaan browser: fokus terkunci dan Escape sudah diurus */
+dialog { opacity: 1; transition: opacity 200ms var(--ease-out), transform 240ms var(--ease-out); }
+dialog::backdrop { background: rgb(27 27 25 / 0.45); }
+@starting-style { dialog[open] { opacity: 0; transform: translateY(8px) scale(0.98); } }
+
+/* Tuas rem ditarik satu kali saat transfer ditahan. */
+.lever { transform-origin: 74px 168px; transition: transform 520ms var(--ease-out); }
+
+.fade-in { animation: fade-in 260ms var(--ease-out) backwards; }
+@keyframes fade-in { from { opacity: 0; transform: translateY(6px); } }
+
+@keyframes fade-only { from { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .lever { transition: none; }
+  dialog { transition: opacity 200ms; }
+  .fade-in { animation-name: fade-only; }
 }
-
-/* Thin scrollbars for sidebar/nav areas */
-* { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
