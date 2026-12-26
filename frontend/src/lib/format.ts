@@ -1,36 +1,53 @@
+import type { Transaction } from "./types";
+
 export function formatIDR(n: number) {
   return new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n);
 }
-export function formatDateTime(iso: string | null | undefined) {
-  if (!iso) return "—";
+export function formatDateTime(iso: string | null | undefined, seconds = false) {
+  if (!iso) return "tidak ada";
   const d = new Date(iso);
   if (isNaN(d.getTime())) return iso;
-  return new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(d);
+  return new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: seconds ? "2-digit" : undefined }).format(d);
 }
-export function formatCountdown(ms: number) {
-  if (ms <= 0) return "berakhir";
-  const s = Math.ceil(ms / 1000);
+export function formatDate(iso: string | null | undefined) {
+  if (!iso) return "tidak ada batas";
+  return new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "long", year: "numeric" }).format(new Date(iso));
+}
+/** 14 -> "0:14", 3725 -> "1:02:05" */
+export function formatClock(ms: number) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  const two = (n: number) => String(n).padStart(2, "0");
+  const h = Math.floor(s / 3600);
+  return h ? `${h}:${two(Math.floor((s % 3600) / 60))}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
+}
+export function formatDelay(s: number) {
   if (s < 60) return `${s} detik`;
-  if (s < 3600) return `${Math.floor(s / 60)} mnt ${s % 60} dtk`;
-  if (s < 86400) return `${Math.floor(s / 3600)} jam ${Math.floor((s % 3600) / 60)} mnt`;
-  return `${Math.floor(s / 86400)} hari ${Math.floor((s % 86400) / 3600)} jam`;
+  if (s < 3600) return `${Math.round(s / 60)} menit`;
+  return `${Math.round(s / 3600)} jam`;
 }
-/** SIBUKER semantic tones: dot + word on a soft tint, no borders. */
-export type Tone = "ok" | "warn" | "bad" | "info" | "neutral";
-export function toneClasses(tone: Tone) {
-  const map: Record<Tone, string> = {
-    ok: "bg-[#e6f6ee] text-[#0f9a5a]",
-    warn: "bg-[#fef3df] text-[#b86e00]",
-    bad: "bg-[#fdecea] text-[#d23a2e]",
-    info: "bg-[#eaf2fc] text-[#0a66c2]",
-    neutral: "bg-[#eef1f6] text-[#5b6476]",
-  };
-  return map[tone];
+/** `hold` khusus untuk transfer yang sedang ditahan. */
+export type Tone = "ok" | "hold" | "wait" | "bad" | "neutral";
+export const toneText: Record<Tone, string> = { ok: "text-ok", hold: "text-brake-ink", wait: "text-ink", bad: "text-bad", neutral: "text-ink-3" };
+
+// "Tidak ada bukti" sengaja tidak hijau: itu bukan jaminan aman.
+export const engineLabel: Record<string, string> = { NORMAL: "Tidak ada bukti", BELUM_PASTI: "Bukti belum pasti", BUKTI_KUAT: "Bukti kuat", EXPIRED_IGNORED: "Bukti kedaluwarsa" };
+export const evidenceLabel: Record<string, string> = { STRONG_EVIDENCE: "Bukti kuat", UNCERTAIN: "Belum pasti", EXPIRED: "Kedaluwarsa", REJECTED: "Ditolak" };
+export const evidenceTone: Record<string, Tone> = { STRONG_EVIDENCE: "bad", UNCERTAIN: "wait", EXPIRED: "neutral", REJECTED: "neutral" };
+export const txTone: Record<string, Tone> = { COMPLETED: "ok", HELD: "hold", CANCELLED: "neutral", UNDER_REVIEW: "wait" };
+export const txLabel: Record<string, string> = { COMPLETED: "Terkirim", HELD: "Ditahan", CANCELLED: "Dibatalkan", UNDER_REVIEW: "Sedang ditinjau" };
+/** Peninjau menolak buktinya: uangnya belum berpindah, tapi pengguna boleh langsung melanjutkan. */
+export const isReleased = (t: Transaction) => t.status === "HELD" && t.review_status === "REJECTED";
+export const txState = (t: Transaction): { tone: Tone; label: string } =>
+  isReleased(t) ? { tone: "wait", label: "Boleh dilanjutkan" } : { tone: txTone[t.status], label: txLabel[t.status] };
+/** Kabar peninjauan untuk pengguna. Kosong kalau transfernya tidak sedang atau belum pernah ditinjau. */
+export function reviewNews(t: Transaction): string | null {
+  if (t.status === "UNDER_REVIEW") return "Menunggu keputusan peninjau. Sementara ini hanya bisa dibatalkan.";
+  if (t.status !== "HELD" || !t.review_notes) return null;
+  return `${t.review_status === "REJECTED" ? "Peninjau menolak buktinya, jadi kamu boleh melanjutkan." : "Peninjau menilai buktinya tetap kuat, jadi jedanya tetap berlaku."} Alasannya: ${t.review_notes}`;
 }
-export const engineLabel: Record<string, string> = { NORMAL: "Normal — bukan jaminan keamanan absolut", BELUM_PASTI: "Belum Pasti", BUKTI_KUAT: "Bukti Kuat — Ditahan", EXPIRED_IGNORED: "Kedaluwarsa Diabaikan" };
-export const engineTone: Record<string, Tone> = { NORMAL: "ok", BELUM_PASTI: "warn", BUKTI_KUAT: "bad", EXPIRED_IGNORED: "neutral" };
-export const evidenceLabel: Record<string, string> = { STRONG_EVIDENCE: "Bukti Kuat", UNCERTAIN: "Belum Pasti", EXPIRED: "Kedaluwarsa", REJECTED: "Ditolak" };
-export const evidenceTone: Record<string, Tone> = { STRONG_EVIDENCE: "bad", UNCERTAIN: "warn", EXPIRED: "neutral", REJECTED: "bad" };
-export const txTone: Record<string, Tone> = { COMPLETED: "ok", HELD: "warn", CANCELLED: "neutral", UNDER_REVIEW: "info" };
-export const txLabel: Record<string, string> = { COMPLETED: "Selesai", HELD: "Ditahan (Hold)", CANCELLED: "Dibatalkan", UNDER_REVIEW: "Dalam Peninjauan" };
-export const reviewTone: Record<string, Tone> = { OPEN: "warn", APPROVED: "ok", REJECTED: "bad", RECHECK_REQUESTED: "info" };
+export const reviewTone: Record<string, Tone> = { OPEN: "wait", APPROVED: "ok", REJECTED: "neutral", RECHECK_REQUESTED: "neutral" };
+export const reviewLabel: Record<string, string> = { OPEN: "Menunggu", APPROVED: "Disetujui", REJECTED: "Ditolak", RECHECK_REQUESTED: "Dicek ulang" };
+export const verdictLabel: Record<string, string> = { LIKELY_DEPOSIT: "Diduga penampung deposit", UNCLEAR: "Belum jelas", NO_EVIDENCE: "Tidak ada bukti" };
+export const verdictTone: Record<string, Tone> = { LIKELY_DEPOSIT: "bad", UNCLEAR: "wait", NO_EVIDENCE: "neutral" };
+export const destinationLabel: Record<string, string> = { BANK_ACCOUNT: "Rekening bank", QRIS_MERCHANT: "Merchant QRIS" };
+export const actorLabel: Record<string, string> = { USER: "Pengguna", AI_AGENT: "AI", ENGINE: "Sistem transfer", REVIEWER: "Peninjau" };

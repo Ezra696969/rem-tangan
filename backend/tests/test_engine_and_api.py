@@ -8,18 +8,23 @@ and 403 vs 200 role enforcement.
 import os
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 
 # Must set DATABASE_URL before importing app modules.
 _TMP_DB = os.path.join(tempfile.mkdtemp(prefix="rem_tangan_test_"), "test.db")
 os.environ["DATABASE_URL"] = f"sqlite:///{_TMP_DB}"
-os.environ.pop("GEMINI_API_KEY", None)
-os.environ.pop("GEMINI_API_KEY_FALLBACK", None)
+# Dikosongkan, bukan dihapus: kalau dihapus, kunci asli di backend/.env ikut terbaca.
+os.environ["GEMINI_API_KEY"] = ""
+os.environ["GEMINI_API_KEY_FALLBACK"] = ""
+os.environ["GEMINI_MODEL"] = ""
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import pytest
 from fastapi.testclient import TestClient
 
+from app.db import DEMO_ACCOUNT_ID, Account, SessionLocal, Transaction, utcnow
 from app.main import app
 
 
@@ -61,7 +66,7 @@ def test_health(client):
     assert body["status"] == "ok"
     assert body["db_backend"] == "sqlite"
     assert body["ai_mode"] == "local-demo"
-    assert body["model"] == "gemini-2.5-flash"
+    assert body["model"] == "gemini-3.5-flash-lite"
 
 
 def test_me_account_seed(client):
@@ -176,6 +181,20 @@ def test_idempotency_double_click(client):
     assert r1.status_code == 200 and r2.status_code == 200
     assert r1.json()["transaction"]["id"] == r2.json()["transaction"]["id"]
     assert _balance(client) == before - 100_000  # decremented exactly once
+
+
+def test_simultaneous_identical_transfers_are_sent_once(client):
+    """Dua klik yang tiba bersamaan dapat transaksi yang sama, bukan pesan error."""
+    before = _balance(client)
+    # Nominalnya lebih dari setengah saldo, jadi saldo juga tidak cukup untuk dua kali.
+    amount = before // 2 + 1
+    body = {"target_bank_name": "Bank Nusantara Simulasi", "target_account_number": "8801-0001",
+            "amount": amount, "idempotency_key": "test-idem-bersamaan"}
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        answers = list(pool.map(lambda _: client.post("/api/transfers", json=body), range(8)))
+    assert [r.status_code for r in answers] == [200] * 8
+    assert len({r.json()["transaction"]["id"] for r in answers}) == 1
+    assert _balance(client) == before - amount
 
 
 def test_idempotency_via_header(client):
@@ -307,63 +326,275 @@ def test_role_enforcement_403_vs_200(client):
     assert client.get("/api/audit-logs").status_code == 200
 
 
-# --------------------------------------------------------------------------
-# Agent endpoints
-# --------------------------------------------------------------------------
-def test_agent_evaluate_strong_and_audit(client):
-    r = client.post("/api/agent/evaluate", json={"account_number": "8801-0003"})
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["run_mode"] == "local-demo"
-    assert body["final_status"] == "STRONG_EVIDENCE"
-    tool_names = [c["tool_name"] for c in body["tool_calls"]]
-    assert tool_names[0] == "get_authorized_evidence"
-    assert "extract_evidence" in tool_names and "check_evidence_quality" in tool_names
-    logs = client.get("/api/audit-logs?actor_type=AI_AGENT").json()["items"]
-    assert len(logs) >= len(tool_names)
-
-
-def test_agent_evaluate_incomplete_retries_and_never_strong(client):
-    r = client.post("/api/agent/evaluate", json={"account_number": "8801-0002"})
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["final_status"] == "UNCERTAIN"
-    tool_names = [c["tool_name"] for c in body["tool_calls"]]
-    assert tool_names.count("get_authorized_evidence") == 2  # autonomous retry
-    assert body["review_item"] is not None
-    assert body["evidence_record"] is not None
-    assert body["evidence_record"]["status"] == "UNCERTAIN"
-
-
-def test_agent_evaluate_normal_no_evidence_record(client):
-    r = client.post("/api/agent/evaluate", json={"account_number": "8801-0001"})
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["final_status"] == "NORMAL"
-    assert body["evidence_record"] is None
-
-
-def test_agent_evaluate_expired(client):
-    r = client.post("/api/agent/evaluate", json={"account_number": "8801-0004"})
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["final_status"] == "EXPIRED"
-    assert body["review_item"] is not None
-
-
-def test_synthetic_sources_shape(client):
-    r = client.get("/api/agent/synthetic-sources")
-    assert r.status_code == 200
-    body = r.json()
-    assert len(body["sources"]) == 18
-    assert len({s["doc_id"] for s in body["sources"]}) == 18
-    assert {s["category"] for s in body["sources"]} == {
-        "valid", "incomplete", "conflict", "expired", "normal",
-    }
-    assert len(body["demo_accounts"]) == 4
-    assert all(s["authorization_status"] == "AUTHORIZED_SYNTHETIC" for s in body["sources"])
+# Tes agen ada di test_agent.py.
 
 
 def test_insufficient_funds_rejected(client):
     r = _transfer(client, "8801-0001", 9_999_999)
     assert r.status_code == 400
+
+
+# --------------------------------------------------------------------------
+# Setelah transfer ditahan: tetap kirim, tinjau, batalkan
+# --------------------------------------------------------------------------
+REVIEWER = {"X-Demo-Role": "REVIEWER"}
+
+
+def _hold(client, account="8801-0003", amount=200_000):
+    txn = _transfer(client, account, amount).json()["transaction"]
+    assert txn["status"] == "HELD"
+    return txn["id"]
+
+
+def _end_pause(txn_id):
+    """Majukan akhir jeda ke masa lalu, supaya tes tidak perlu menunggu."""
+    with SessionLocal() as db:
+        db.query(Transaction).filter_by(id=txn_id).update({"hold_until": utcnow() - timedelta(seconds=1)})
+        db.commit()
+
+
+def _set_balance(amount):
+    with SessionLocal() as db:
+        db.query(Account).filter_by(id=DEMO_ACCOUNT_ID).update({"balance": amount})
+        db.commit()
+
+
+def _txn(client, txn_id):
+    return next(t for t in client.get("/api/me/account").json()["transactions"] if t["id"] == txn_id)
+
+
+def _resume(client, txn_id):
+    return client.post(f"/api/transfers/{txn_id}/resume")
+
+
+def _ask_review(client, txn_id):
+    r = client.post(f"/api/transfers/{txn_id}/request-review", json={"reason": "ini toko langganan saya"})
+    assert r.status_code == 200, r.text
+    return r.json()["review"]["id"]
+
+
+def _decide(client, review_id, action, notes="alasan peninjau"):
+    return client.post(f"/api/reviews/{review_id}/resolve", json={"action": action, "reviewer_notes": notes}, headers=REVIEWER)
+
+
+def test_resume_refused_before_pause_ends(client):
+    txn_id = _hold(client)
+    r = _resume(client, txn_id)
+    assert r.status_code == 400
+    assert "Jedanya belum habis" in r.json()["detail"]
+    assert _txn(client, txn_id)["status"] == "HELD"
+    assert _balance(client) == 5_000_000
+
+
+def test_resume_after_pause_takes_balance_once(client):
+    txn_id = _hold(client)
+    _end_pause(txn_id)
+    # Jeda habis saja tidak mengirim apa pun.
+    assert _txn(client, txn_id)["status"] == "HELD"
+    assert _balance(client) == 5_000_000
+
+    first, second = _resume(client, txn_id), _resume(client, txn_id)
+    assert first.status_code == 200, first.text
+    assert first.json()["transaction"]["status"] == "COMPLETED"
+    assert first.json()["account_balance"] == 4_800_000
+    assert second.status_code == 400
+    assert "sudah terkirim" in second.json()["detail"]
+    assert _balance(client) == 4_800_000
+
+    logs = client.get("/api/audit-logs?action=TRANSACTION_RESUMED").json()["items"]
+    mine = [log for log in logs if log["entity_id"] == txn_id]
+    assert len(mine) == 1
+    assert mine[0]["actor_type"] == "USER"
+    assert mine[0]["details"] == {"amount": 200_000, "balance_after": 4_800_000}
+
+
+def test_simultaneous_clicks_take_balance_once(client):
+    txn_id = _hold(client)
+    _end_pause(txn_id)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        codes = sorted(r.status_code for r in pool.map(lambda _: _resume(client, txn_id), range(8)))
+    assert codes == [200] + [400] * 7
+    assert _balance(client) == 4_800_000
+
+
+def test_simultaneous_resume_and_cancel_have_one_winner(client):
+    for _ in range(5):
+        before = _balance(client)
+        txn_id = _hold(client)
+        _end_pause(txn_id)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            resumed = pool.submit(_resume, client, txn_id)
+            cancelled = pool.submit(client.post, f"/api/transfers/{txn_id}/cancel")
+        assert sorted([resumed.result().status_code, cancelled.result().status_code]) == [200, 400]
+        won = resumed.result().status_code == 200
+        assert _txn(client, txn_id)["status"] == ("COMPLETED" if won else "CANCELLED")
+        assert _balance(client) == before - (200_000 if won else 0)
+
+
+def test_resume_with_insufficient_balance_stays_held(client):
+    txn_id = _hold(client)
+    _end_pause(txn_id)
+    _set_balance(199_999)
+    r = _resume(client, txn_id)
+    assert r.status_code == 400
+    assert "Saldo tidak mencukupi" in r.json()["detail"]
+    assert _txn(client, txn_id)["status"] == "HELD"
+    assert _balance(client) == 199_999
+    # Setelah saldonya cukup, transfer yang sama masih bisa dilanjutkan.
+    _set_balance(200_000)
+    assert _resume(client, txn_id).status_code == 200
+    assert _balance(client) == 0
+
+
+def test_cancelled_transfer_is_final(client):
+    txn_id = _hold(client)
+    _end_pause(txn_id)
+    assert client.post(f"/api/transfers/{txn_id}/cancel").status_code == 200
+    assert _resume(client, txn_id).status_code == 400
+    assert client.post(f"/api/transfers/{txn_id}/request-review", json={}).status_code == 400
+    assert _txn(client, txn_id)["status"] == "CANCELLED"
+    assert _balance(client) == 5_000_000
+
+
+def test_sent_transfer_is_final(client):
+    """Kalau transfer terkirim bisa ditinjau lagi, uangnya bisa terpotong dua kali."""
+    normal = _transfer(client, "8801-0001", 100_000).json()["transaction"]["id"]
+    resumed = _hold(client)
+    _end_pause(resumed)
+    assert _resume(client, resumed).status_code == 200
+    for txn_id in (normal, resumed):
+        assert client.post(f"/api/transfers/{txn_id}/request-review", json={}).status_code == 400
+        assert client.post(f"/api/transfers/{txn_id}/cancel").status_code == 400
+        assert _resume(client, txn_id).status_code == 400
+        assert _txn(client, txn_id)["status"] == "COMPLETED"
+    assert _balance(client) == 5_000_000 - 100_000 - 200_000
+
+
+def test_under_review_can_only_be_cancelled(client):
+    txn_id = _hold(client)
+    _ask_review(client, txn_id)
+    _end_pause(txn_id)
+    r = _resume(client, txn_id)
+    assert r.status_code == 400
+    assert "sedang ditinjau" in r.json()["detail"]
+    assert client.post(f"/api/transfers/{txn_id}/request-review", json={}).status_code == 400
+    assert _txn(client, txn_id)["review_status"] == "OPEN"
+    assert client.post(f"/api/transfers/{txn_id}/cancel").status_code == 200
+    assert _balance(client) == 5_000_000
+
+
+def test_rejected_evidence_releases_disputed_transfer(client):
+    txn_id = _hold(client)
+    other = _hold(client)  # tidak minta ditinjau, jadi jedanya tetap berjalan
+    assert _decide(client, _ask_review(client, txn_id), "REJECT", "halamannya ternyata berita").status_code == 200
+
+    txn = _txn(client, txn_id)
+    assert txn["status"] == "HELD"  # belum terkirim sampai pengguna menekan tombol
+    assert (txn["review_status"], txn["review_notes"]) == ("REJECTED", "halamannya ternyata berita")
+    assert _balance(client) == 5_000_000
+    assert _resume(client, other).status_code == 400
+    assert _resume(client, txn_id).status_code == 200  # jeda 15 detik belum habis, tapi sudah dilepas
+    assert _balance(client) == 4_800_000
+
+
+def test_confirmed_evidence_returns_transfer_to_hold(client):
+    txn_id = _hold(client)
+    until = _txn(client, txn_id)["hold_until"]
+    assert _decide(client, _ask_review(client, txn_id), "APPROVE_STRONG", "ada di dua halaman").status_code == 200
+
+    txn = _txn(client, txn_id)
+    assert (txn["status"], txn["hold_until"]) == ("HELD", until)
+    assert (txn["review_status"], txn["review_notes"]) == ("APPROVED", "ada di dua halaman")
+    assert "Jedanya belum habis" in _resume(client, txn_id).json()["detail"]
+    _end_pause(txn_id)
+    assert _resume(client, txn_id).status_code == 200
+    assert _balance(client) == 4_800_000
+
+
+@pytest.mark.parametrize("action", ["REJECT", "APPROVE_STRONG"])
+def test_decision_does_not_revive_cancelled_transfer(client, action):
+    txn_id = _hold(client)
+    review_id = _ask_review(client, txn_id)
+    client.post(f"/api/transfers/{txn_id}/cancel")
+    assert _decide(client, review_id, action).status_code == 200
+    assert _txn(client, txn_id)["status"] == "CANCELLED"
+    assert _resume(client, txn_id).status_code == 400
+
+
+def test_review_is_decided_once(client):
+    txn_id = _hold(client)
+    review_id = _ask_review(client, txn_id)
+    assert _decide(client, review_id, "APPROVE_STRONG").status_code == 200
+    assert _decide(client, review_id, "REJECT").status_code == 400
+    assert _txn(client, txn_id)["review_status"] == "APPROVED"
+
+
+def test_recheck_keeps_disputed_transfer_waiting_for_human(client):
+    txn_id = _hold(client)
+    review_id = _ask_review(client, txn_id)
+    r = _decide(client, review_id, "REQUEST_RECHECK", "tolong cek lagi")
+    assert r.status_code == 200, r.text
+    assert r.json()["review"]["status"] == "OPEN"
+    # Hasil cek ulang menempel di permintaan yang sama, bukan item kedua.
+    open_items = [i for i in client.get("/api/reviews?status=OPEN").json()["items"] if i["account_number"] == "8801-0003"]
+    assert [i["id"] for i in open_items] == [review_id]
+    assert open_items[0]["proposal"]["run_mode"] == "local-demo"
+    assert _txn(client, txn_id)["status"] == "UNDER_REVIEW"
+    assert _decide(client, review_id, "REJECT").status_code == 200
+    assert _resume(client, txn_id).status_code == 200
+
+
+def test_transfers_still_work_while_ai_rechecks(client, monkeypatch):
+    """Cek ulang bisa makan dua menit. Selama itu basis data tidak boleh terkunci."""
+    import app.main as main_module
+
+    real, during = main_module.run_agent_evaluate, []
+
+    def slow_agent(*args, **kwargs):
+        during.append(_transfer(client, "8801-0001", 10_000).status_code)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(main_module, "run_agent_evaluate", slow_agent)
+    review_id = client.get("/api/reviews?status=OPEN").json()["items"][0]["id"]
+    assert _decide(client, review_id, "REQUEST_RECHECK").status_code == 200
+    assert during == [200]
+
+
+def test_resume_unknown_transfer_is_404(client):
+    assert _resume(client, "tidak-ada").status_code == 404
+
+
+# --------------------------------------------------------------------------
+# Bayar QRIS memakai jalur transfer yang sama
+# --------------------------------------------------------------------------
+def test_qris_payment_uses_same_hold_rules(client):
+    def pay():
+        return _transfer(client, "ID-SIM-2001", 50_000, target_bank_name="QRIS").json()
+
+    first = pay()["transaction"]
+    assert (first["status"], first["merchant_name"]) == ("COMPLETED", "Toko Berkah Jaya")
+
+    result = client.post("/api/agent/evaluate", json={"account_number": "ID-SIM-2001"}).json()
+    assert result["review_item"]["status"] == "OPEN"
+    assert pay()["transaction"]["status"] == "COMPLETED"  # usulan AI saja tidak menahan apa pun
+
+    assert _decide(client, result["review_item"]["id"], "APPROVE_STRONG").status_code == 200
+    held = pay()
+    assert held["transaction"]["status"] == "HELD"
+    assert held["matched_evidence"]["bank_name"] == "QRIS (simulasi)"
+    assert _balance(client) == 5_000_000 - 100_000
+
+    _end_pause(held["transaction"]["id"])
+    assert _resume(client, held["transaction"]["id"]).status_code == 200
+    log = client.get("/api/audit-logs?action=TRANSACTION_RESUMED").json()["items"][0]
+    assert (log["account_number"], log["merchant_name"]) == ("ID-SIM-2001", "Toko Berkah Jaya")
+
+
+def test_merchant_name_is_only_for_merchants(client):
+    assert _transfer(client, "8801-0001", 10_000).json()["transaction"]["merchant_name"] is None
+
+
+@pytest.mark.parametrize("written", ["8801 0003", "88010003", " 8801-0003 "])
+def test_same_destination_written_differently_is_still_held(client, written):
+    txn = _transfer(client, written, 10_000).json()["transaction"]
+    assert (txn["status"], txn["target_account_number"]) == ("HELD", "8801-0003")

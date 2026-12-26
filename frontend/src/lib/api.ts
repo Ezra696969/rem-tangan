@@ -25,7 +25,7 @@ async function request<T>(path: string, opts: RequestInit & { role?: Role } = {}
     res = await fetch(`${BASE}${path}`, { ...init, headers, cache: "no-store" });
   } catch {
     throw new ApiError(
-      `Tidak dapat terhubung ke backend di ${BASE}. Jalankan backend FastAPI dulu (uvicorn app.main:app --port 8000) atau periksa NEXT_PUBLIC_API_BASE_URL.`,
+      "Tidak bisa tersambung ke server. Pastikan backend sudah berjalan, lalu coba lagi.",
       0
     );
   }
@@ -62,10 +62,12 @@ export const api = {
     }),
   cancelTransfer: (id: string, role?: Role) =>
     request<{ transaction: Transaction; account_balance: number }>(`/api/transfers/${id}/cancel`, { method: "POST", role }),
+  resumeTransfer: (id: string, role?: Role) =>
+    request<{ transaction: Transaction; account_balance: number }>(`/api/transfers/${id}/resume`, { method: "POST", role }),
   requestReview: (id: string, reason: string | null, role?: Role) =>
     request<{ transaction: Transaction; review: ReviewItem }>(`/api/transfers/${id}/request-review`, { method: "POST", body: JSON.stringify({ reason }), role }),
   getSyntheticSources: (role?: Role) => request<SyntheticSourcesResponse>("/api/agent/synthetic-sources", { role }),
-  evaluateAgent: (body: { account_number: string | null; doc_id: string | null }, role?: Role) =>
+  evaluateAgent: (body: { account_number: string } | { doc_id: string }, role?: Role) =>
     request<AgentEvaluateResponse>("/api/agent/evaluate", { method: "POST", body: JSON.stringify(body), role }),
   getEvidence: (params: { status?: string; account_number?: string } = {}, role?: Role) =>
     request<{ items: EvidenceRecord[] }>(`/api/evidence${qs(params)}`, { role }),
