@@ -1,12 +1,12 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { ChevronDown, LoaderCircle, TriangleAlert } from "lucide-react";
+import { Check, ChevronDown, FileText, LoaderCircle, QrCode, Search, Landmark, TriangleAlert } from "lucide-react";
 import type { AgentEvaluateResponse, AgentTarget, DestinationType, Role, SyntheticSource, ToolCall } from "@/lib/types";
 import { api, ApiError } from "@/lib/api";
 import { destinationLabel, verdictLabel, verdictTone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import ProposalView from "./ProposalView";
-import { Button, EmptyState, JsonView, Note, Panel, PanelHeader, Segmented, Status } from "./ui";
+import { Button, EmptyState, IconTile, JsonView, Note, Panel, PanelHeader, Segmented, Status } from "./ui";
 
 type Mode = "target" | "page";
 const GROUPS: DestinationType[] = ["QRIS_MERCHANT", "BANK_ACCOUNT"];
@@ -58,7 +58,6 @@ export default function AgentLabTab({ role, notify, onDone, onOpenReviews }: {
     finally { setRunning(null); }
   }
 
-  const rowCls = (selected: boolean) => cn("block w-full rounded-[10px] px-3 py-2.5 text-start transition-colors hover:bg-raised", selected && "bg-raised");
   const sentToReview = result?.proposals.some(p => p.outcome === "SENT_TO_REVIEW");
 
   return (
@@ -68,34 +67,56 @@ export default function AgentLabTab({ role, notify, onDone, onOpenReviews }: {
         <Segmented<Mode> label="Titik awal penyelidikan" value={mode} onChange={setMode} className="flex"
           options={[{ value: "target", label: "Rekening atau QRIS" }, { value: "page", label: "Halaman web" }]} />
 
-        <div role="group" tabIndex={0} aria-label={mode === "target" ? "Daftar tujuan" : "Daftar halaman"} className="-mx-3 mt-4 max-h-[400px] overflow-y-auto overscroll-contain rounded-[10px]">
+        <div role="group" tabIndex={0} aria-label={mode === "target" ? "Daftar tujuan" : "Daftar halaman"} className="mt-4 max-h-[420px] space-y-1.5 overflow-y-auto overscroll-contain pe-1">
           {loadError ? (
-            <div className="px-3"><EmptyState title="Halaman contoh belum bisa dimuat" action={<Button size="sm" onClick={load}>Muat lagi</Button>}>Cek sambungan ke server.</EmptyState></div>
+            <EmptyState title="Halaman contoh belum bisa dimuat" action={<Button size="sm" onClick={load}>Muat lagi</Button>}>Cek sambungan ke server.</EmptyState>
           ) : mode === "target" ? GROUPS.map(type => (
-            <div key={type} className="mb-4 last:mb-0">
-              <p className="mb-1 px-3 text-[13px] text-ink-3">{destinationLabel[type]}</p>
-              {targets.filter(t => t.destination_type === type).map(t => (
-                <button key={t.destination} type="button" aria-pressed={target === t.destination} onClick={() => setTarget(t.destination)} className={rowCls(target === t.destination)}>
-                  <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-                    <span className="min-w-0 break-words font-medium">{t.name}</span>
-                    <span className="font-mono text-[13px] text-ink-2">{t.destination}</span>
-                  </span>
-                </button>
-              ))}
+            <div key={type} className="mb-3 last:mb-0">
+              <p className="mb-1.5 px-1 text-[12.5px] font-medium text-ink-2">{destinationLabel[type]}</p>
+              <div className="space-y-1.5">
+                {targets.filter(t => t.destination_type === type).map(t => {
+                  const active = target === t.destination;
+                  return (
+                    <button key={t.destination} type="button" aria-pressed={active} onClick={() => setTarget(t.destination)}
+                      className={cn(
+                        "flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-start transition-[border-color,background-color,box-shadow] duration-150",
+                        active ? "border-accent bg-accent-soft shadow-ctrl" : "border-line bg-surface-tint hover:border-accent-line hover:bg-surface",
+                      )}>
+                      <IconTile tone={type === "QRIS_MERCHANT" ? "info" : "neutral"} className="h-8 w-8 rounded-lg">
+                        {type === "QRIS_MERCHANT" ? <QrCode className="h-4 w-4" /> : <Landmark className="h-4 w-4" />}
+                      </IconTile>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold text-ink">{t.name}</span>
+                        <span className="block font-mono text-[12px] text-ink-3">{t.destination}</span>
+                      </span>
+                      <span className={cn("grid h-5 w-5 flex-none place-items-center rounded-full border transition-colors", active ? "border-accent bg-accent text-on-accent" : "border-control/40 bg-surface")}>
+                        {active && <Check className="h-3 w-3 stroke-[2.5]" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          )) : sources.map(s => (
-            <button key={s.doc_id} type="button" aria-pressed={page === s.doc_id} onClick={() => setPage(s.doc_id)} className={rowCls(page === s.doc_id)}>
-              <span className="flex items-baseline justify-between gap-3">
-                <span className="min-w-0 break-words font-medium">{s.title}</span>
-                <span className="flex-none font-mono text-[13px] text-ink-2">{s.doc_id}</span>
-              </span>
-              <span className={cn("mt-1 block whitespace-pre-wrap break-words text-[13px] text-ink-2", page !== s.doc_id && "line-clamp-2")}>{s.raw_text}</span>
-            </button>
-          ))}
+          )) : sources.map(s => {
+            const active = page === s.doc_id;
+            return (
+              <button key={s.doc_id} type="button" aria-pressed={active} onClick={() => setPage(s.doc_id)}
+                className={cn(
+                  "block w-full rounded-xl border px-3 py-2.5 text-start transition-[border-color,background-color,box-shadow] duration-150",
+                  active ? "border-accent bg-accent-soft shadow-ctrl" : "border-line bg-surface-tint hover:border-accent-line hover:bg-surface",
+                )}>
+                <span className="flex items-center justify-between gap-2">
+                  <span className="flex min-w-0 items-center gap-2 font-semibold text-ink"><FileText className="h-4 w-4 flex-none text-accent" /><span className="truncate">{s.title}</span></span>
+                  <span className="flex-none font-mono text-[12px] text-ink-3">{s.doc_id}</span>
+                </span>
+                <span className={cn("mt-1 block whitespace-pre-wrap break-words text-[12.5px] text-ink-2", !active && "line-clamp-2")}>{s.raw_text}</span>
+              </button>
+            );
+          })}
         </div>
 
         <Button variant="primary" size="lg" disabled={!!running || targets.length === 0} onClick={run} className="mt-5 w-full">
-          {running ? `Menyelidiki ${running}…` : `Selidiki ${subject}`}
+          {running ? <><LoaderCircle className="h-4 w-4 animate-spin" />Menyelidiki {running}…</> : <><Search className="h-4 w-4" />Selidiki {subject}</>}
         </Button>
       </Panel>
 
@@ -107,10 +128,10 @@ export default function AgentLabTab({ role, notify, onDone, onOpenReviews }: {
         />
         <div aria-live="polite">
           {running && (
-            <div className="flex items-start gap-3 text-ink-2">
-              <LoaderCircle className="mt-0.5 h-[18px] w-[18px] flex-none animate-spin" />
-              <p>AI sedang mencari dan membaca halaman. Biasanya belasan detik, bisa sampai dua menit kalau antrean Gemini penuh. Kamu boleh membuka layar lain sambil menunggu.</p>
-            </div>
+            <Note tone="info" icon={<LoaderCircle className="h-[18px] w-[18px] animate-spin" />}>
+              <p className="font-semibold text-ink">AI sedang menyelidiki {running}</p>
+              <p className="mt-0.5 text-ink-2">Biasanya belasan detik, bisa sampai dua menit kalau antrean Gemini penuh. Kamu boleh membuka layar lain sambil menunggu.</p>
+            </Note>
           )}
           {!result && !running && (
             <EmptyState title="Belum ada penyelidikan">Pilih titik awal, lalu tekan Selidiki. AI akan membaca halaman contoh, mencocokkan nomornya, dan mengirim usulan ke peninjau.</EmptyState>
@@ -119,31 +140,33 @@ export default function AgentLabTab({ role, notify, onDone, onOpenReviews }: {
             <div>
               {result.fallback_reason && (
                 <Note tone="bad" icon={<TriangleAlert className="h-[18px] w-[18px]" />} className="mb-5">
-                  <p className="font-medium">AI tidak dipakai kali ini</p>
-                  <p className="mt-1">{result.fallback_reason} Hasil di bawah memakai aturan kata kunci sederhana, jadi lebih mudah keliru.</p>
+                  <p className="font-semibold">AI tidak dipakai kali ini</p>
+                  <p className="mt-0.5">{result.fallback_reason} Hasil di bawah memakai aturan kata kunci sederhana, jadi lebih mudah keliru.</p>
                 </Note>
               )}
-              <p className="max-w-[70ch] break-words text-[15px] leading-[22px]">{result.summary}</p>
+              <div className="py-1">
+                <p className="max-w-[70ch] break-words text-[14.5px] leading-[22px] text-ink">{result.summary}</p>
+              </div>
               {result.proposals.map(p => <div key={p.destination} className="mt-6 border-t border-line pt-6"><ProposalView proposal={p} /></div>)}
-              {sentToReview && <Button onClick={onOpenReviews} className="mt-4">Buka antrean peninjauan</Button>}
+              {sentToReview && <Button variant="soft" onClick={onOpenReviews} className="mt-4">Buka antrean peninjauan</Button>}
             </div>
           )}
         </div>
 
         {result && (
           <div className="mt-6 border-t border-line pt-6">
-            <h3 className="font-medium">Langkah yang diambil</h3>
-            <ol className="-mx-3 mt-2">
+            <h3 className="font-semibold text-ink">Langkah yang diambil</h3>
+            <ol className="mt-2 divide-y divide-line-subtle">
               {result.tool_calls.map(tc => {
                 const open = openStep === tc.step;
                 return (
                   <li key={tc.step}>
-                    <button type="button" aria-expanded={open} onClick={() => setOpenStep(open ? null : tc.step)} className="flex min-h-10 w-full items-start gap-3 rounded-[10px] px-3 py-2.5 text-start transition-colors hover:bg-raised">
-                      <span className="w-4 flex-none text-end text-ink-3">{tc.step}</span>
-                      <span className="min-w-0 flex-1 break-words">{describeStep(tc)}</span>
-                      <ChevronDown className={cn("mt-0.5 h-4 w-4 flex-none text-ink-3 transition-transform duration-150", open && "rotate-180")} />
+                    <button type="button" aria-expanded={open} onClick={() => setOpenStep(open ? null : tc.step)} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-2 py-2.5 text-start transition-colors hover:bg-surface-tint">
+                      <span className="grid h-6 w-6 flex-none place-items-center rounded-full bg-accent-soft text-[11.5px] font-bold text-accent">{tc.step}</span>
+                      <span className="min-w-0 flex-1 break-words text-[13.5px] font-medium text-ink">{describeStep(tc)}</span>
+                      <ChevronDown className={cn("h-4 w-4 flex-none text-ink-3 transition-transform duration-150", open && "rotate-180")} />
                     </button>
-                    {open && <div className="mb-3 ms-10 me-3"><p className="mb-2 font-mono text-[12px] text-ink-3">{tc.tool_name}</p><JsonView data={{ input: tc.input, output: tc.output }} /></div>}
+                    {open && <div className="px-2 pb-3 pt-1 ps-11"><p className="mb-1.5 font-mono text-[11.5px] text-ink-3">{tc.tool_name}</p><JsonView data={{ input: tc.input, output: tc.output }} /></div>}
                   </li>
                 );
               })}

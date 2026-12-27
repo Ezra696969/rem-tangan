@@ -1,0 +1,335 @@
+{
+ "method": "estimated",
+ "source": "frame_03_2.8s.png",
+ "files": null,
+ "elements": null,
+ "color": {
+  "accents": [],
+  "neutrals": [
+   {
+    "hex": "#ffffff",
+    "count": 485,
+    "oklch": [
+     1.0,
+     0.0,
+     90
+    ]
+   },
+   {
+    "hex": "#d8e7fe",
+    "count": 76,
+    "oklch": [
+     0.924,
+     0.035,
+     259
+    ]
+   },
+   {
+    "hex": "#f4f6f6",
+    "count": 72,
+    "oklch": [
+     0.972,
+     0.002,
+     197
+    ]
+   },
+   {
+    "hex": "#f3f3ef",
+    "count": 57,
+    "oklch": [
+     0.963,
+     0.005,
+     106
+    ]
+   },
+   {
+    "hex": "#f7f9f9",
+    "count": 33,
+    "oklch": [
+     0.981,
+     0.002,
+     197
+    ]
+   },
+   {
+    "hex": "#efefeb",
+    "count": 23,
+    "oklch": [
+     0.951,
+     0.005,
+     107
+    ]
+   },
+   {
+    "hex": "#f0f5fe",
+    "count": 20,
+    "oklch": [
+     0.969,
+     0.013,
+     262
+    ]
+   },
+   {
+    "hex": "#eff2f8",
+    "count": 18,
+    "oklch": [
+     0.961,
+     0.009,
+     265
+    ]
+   }
+  ],
+  "confidence": "none",
+  "count": 0,
+  "basis": "no chromatic color on buttons, links, focus rings or selected states",
+  "borders": {},
+  "note": "the accent hex is the reference's identity, a measurement only: carry its role and chroma level, never the hue as the person's primary",
+  "neutralTint": {
+   "chroma": 0.032,
+   "hue": 259,
+   "count": 10,
+   "confidence": "high"
+  },
+  "chromaticShare": 0.0
+ },
+ "type": {
+  "scale": null,
+  "families": [],
+  "minorFaces": [],
+  "systemFaces": [],
+  "weights": [],
+  "body": {
+   "px": 14.0,
+   "confidence": "low"
+  }
+ },
+ "space": null,
+ "radius": {
+  "mostCommon": 14.0,
+  "control": {
+   "px": 14.0,
+   "confidence": "low"
+  }
+ },
+ "depth": {
+  "shadows": [],
+  "hint": "shadow-ladder",
+  "levels": [],
+  "rings": 0,
+  "ignored": {},
+  "count": 0,
+  "confidence": "low",
+  "basis": "no elevation shadows; white or transparent fades, glows, insets and text shadows ignored"
+ },
+ "motion": {
+  "note": "no UI transitions found; do not infer Energy from this source",
+  "count": 0,
+  "confidence": "none"
+ },
+ "surfaces": {
+  "pageBg": "#ffffff",
+  "areas": [
+   {
+    "hex": "#ffffff",
+    "share": 0.485,
+    "oklch": [
+     1.0,
+     0.0,
+     90
+    ],
+    "chromatic": false
+   },
+   {
+    "hex": "#d8e7fe",
+    "share": 0.076,
+    "oklch": [
+     0.924,
+     0.035,
+     259
+    ],
+    "chromatic": false
+   },
+   {
+    "hex": "#f4f6f6",
+    "share": 0.072,
+    "oklch": [
+     0.972,
+     0.002,
+     197
+    ],
+    "chromatic": false
+   },
+   {
+    "hex": "#f3f3ef",
+    "share": 0.057,
+    "oklch": [
+     0.963,
+     0.005,
+     106
+    ],
+    "chromatic": false
+   },
+   {
+    "hex": "#f7f9f9",
+    "share": 0.033,
+    "oklch": [
+     0.981,
+     0.002,
+     197
+    ],
+    "chromatic": false
+   },
+   {
+    "hex": "#efefeb",
+    "share": 0.023,
+    "oklch": [
+     0.951,
+     0.005,
+     107
+    ],
+    "chromatic": false
+   },
+   {
+    "hex": "#f0f5fe",
+    "share": 0.02,
+    "oklch": [
+     0.969,
+     0.013,
+     262
+    ],
+    "chromatic": false
+   },
+   {
+    "hex": "#eff2f8",
+    "share": 0.018,
+    "oklch": [
+     0.961,
+     0.009,
+     265
+    ],
+    "chromatic": false
+   },
+   {
+    "hex": "#d4e3f8",
+    "share": 0.013,
+    "oklch": [
+     0.911,
+     0.033,
+     257
+    ],
+    "chromatic": false
+   },
+   {
+    "hex": "#eff2f4",
+    "share": 0.013,
+    "oklch": [
+     0.959,
+     0.004,
+     236
+    ],
+    "chromatic": false
+   },
+   {
+    "hex": "#b4c1d5",
+    "share": 0.01,
+    "oklch": [
+     0.807,
+     0.032,
+     259
+    ],
+    "chromatic": false
+   },
+   {
+    "hex": "#bcc9dd",
+    "share": 0.009,
+    "oklch": [
+     0.832,
+     0.031,
+     259
+    ],
+    "chromatic": false
+   }
+  ],
+  "text": [],
+  "textShare": 0.0,
+  "chromaticShare": 0.0,
+  "chromaticBackground": 0,
+  "chromaticText": 0.0,
+  "worlds": [],
+  "order": [],
+  "colourIsPlace": false,
+  "gradients": 0,
+  "imagery": null,
+  "whitespace": 0.339,
+  "blankRows": 0.0,
+  "air": null,
+  "confidence": "medium",
+  "basis": "area of each background colour on a 16 px grid over the whole page (document order approximates paint order)"
+ },
+ "whitespace": 0.339,
+ "blankRows": 0.0,
+ "air": null,
+ "layout": {
+  "docHeight": 678
+ },
+ "summary": {
+  "bodySize": {
+   "value": 14.0,
+   "confidence": "low",
+   "count": null,
+   "basis": null
+  },
+  "neutralTint": {
+   "value": {
+    "chroma": 0.032,
+    "hue": 259
+   },
+   "confidence": "high",
+   "count": 10,
+   "basis": "most-used mid-tone neutral"
+  },
+  "radiusControl": {
+   "value": 14.0,
+   "confidence": "low",
+   "count": null,
+   "basis": null
+  },
+  "depth": {
+   "value": "shadow-ladder",
+   "confidence": "low",
+   "count": 0,
+   "basis": "no elevation shadows; white or transparent fades, glows, insets and text shadows ignored"
+  },
+  "whitespace": {
+   "value": 0.339,
+   "confidence": "medium",
+   "count": null,
+   "basis": "share of the page with no text, control or card-sized box (media is imagery)"
+  },
+  "colorShare": {
+   "value": 0.0,
+   "confidence": "medium",
+   "count": null,
+   "basis": "share of the page painted in a chromatic colour (backgrounds plus coloured text)"
+  }
+ },
+ "identity": {
+  "rule": "measurements of the reference's identity, never values to adopt: carry role, chroma level, structure and rhythm; ask for the person's own brand color and typeface",
+  "accentHue": null,
+  "typefaces": []
+ },
+ "neverInferred": [
+  "brandPresence (always ask)",
+  "intent, audience, principles"
+ ],
+ "kind": "screenshot",
+ "tag": "inspiration",
+ "id": "ref-fintech-app",
+ "estimated": {
+  "radius": "14",
+  "body": "14",
+  "depth": "shadow-ladder"
+ },
+ "note": "colours, areas, sections and space were measured from the pixels; everything else is an estimate",
+ "bodySize": 14.0
+}

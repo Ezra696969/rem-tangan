@@ -1,12 +1,12 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { UserCheck } from "lucide-react";
+import { Clock, HelpCircle, ShieldAlert, UserCheck } from "lucide-react";
 import type { EvidenceRecord, EvidenceStatus, ReviewItem, ReviewStatus, Role } from "@/lib/types";
 import { api, ApiError } from "@/lib/api";
 import { evidenceLabel, evidenceTone, formatDate, formatDateTime, reviewLabel, reviewTone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import ProposalView from "./ProposalView";
-import { Button, EmptyState, Field, Modal, Note, Panel, PanelHeader, Segmented, Status, inputCls } from "./ui";
+import { BreakdownBar, Button, EmptyState, Field, IconTile, Modal, Note, Panel, PanelHeader, Segmented, StatTile, Status, inputCls } from "./ui";
 
 type Action = "APPROVE_STRONG" | "REJECT" | "REQUEST_RECHECK";
 type Filter = ReviewStatus | "";
@@ -21,7 +21,6 @@ const DECISION: Record<Action, { title: (target: string) => string; effect: stri
   REQUEST_RECHECK: { title: t => `Minta AI mengecek ulang ${t}?`, effect: "AI membaca halaman contoh sekali lagi, lalu hasilnya kembali ke antrean ini. Bisa makan waktu sampai dua menit.", example: "Kutipannya belum menyebut nama pemilik", button: "Cek ulang", done: "Cek ulang selesai." },
 };
 
-// Yang diputuskan selalu buktinya, bukan permintaannya. Kata "Setujui" di sini bisa terbaca terbalik.
 const DISPUTE: Record<"APPROVE_STRONG" | "REJECT", { effect: string; button: string; done: string; label: string }> = {
   APPROVE_STRONG: { effect: "Transfer yang ditinjau kembali ditahan sampai jedanya habis. Transfer berikutnya ke tujuan ini juga ditahan sementara.", button: "Bukti tetap kuat", done: "Bukti tetap kuat. Transfer yang ditinjau kembali ditahan.", label: "Bukti tetap kuat" },
   REJECT: { effect: "Pengguna bisa langsung melanjutkan transfer yang ditinjau, dan transfer berikutnya ke tujuan ini tidak ditahan.", button: "Tolak bukti", done: "Bukti ditolak. Pengguna sekarang bisa melanjutkan transfernya.", label: "Bukti ditolak" },
@@ -29,7 +28,6 @@ const DISPUTE: Record<"APPROVE_STRONG" | "REJECT", { effect: string; button: str
 const disputeText = (r: ReviewItem, action: string) => r.reason_type === "USER_DISPUTE" && (action === "APPROVE_STRONG" || action === "REJECT") ? DISPUTE[action] : null;
 const STATUS_ACTION: Record<string, string> = { APPROVED: "APPROVE_STRONG", REJECTED: "REJECT" };
 
-/** ISO dari server ke nilai input tanggal dalam jam setempat. */
 function toLocalInput(iso: string | null) {
   if (!iso) return "";
   const d = new Date(iso);
@@ -153,61 +151,79 @@ export default function ReviewerConsoleTab({ role, onSwitchRole, onChanged, noti
 
   const canDecide = role !== "END_USER";
   const count = (s: EvidenceStatus) => evidence.filter(e => e.status === s).length;
-  const stats = [
-    { label: "Menunggu keputusan", value: openCount }, { label: "Bukti kuat", value: count("STRONG_EVIDENCE") },
-    { label: "Belum pasti", value: count("UNCERTAIN") }, { label: "Kedaluwarsa", value: count("EXPIRED") },
-  ];
+  const strongCount = count("STRONG_EVIDENCE");
+  const uncertainCount = count("UNCERTAIN");
+  const expiredCount = count("EXPIRED");
+  const rejectedCount = count("REJECTED");
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       {!canDecide && (
-        <Note icon={<UserCheck className="h-[18px] w-[18px]" />} className="items-center">
+        <Note tone="info" icon={<UserCheck className="h-[18px] w-[18px]" />}>
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-            <p className="min-w-0 flex-1 basis-60">Sebagai pengguna, kamu bisa melihat antrean ini. Hanya peninjau yang bisa memutuskan.</p>
-            <Button size="sm" onClick={() => onSwitchRole("REVIEWER")}>Lihat sebagai peninjau</Button>
+            <p className="min-w-0 flex-1 basis-60 text-ink">Sebagai pengguna, kamu bisa melihat antrean ini. Hanya <strong>peninjau</strong> yang bisa memutuskan.</p>
+            <Button size="sm" variant="primary" onClick={() => onSwitchRole("REVIEWER")}>Lihat sebagai peninjau</Button>
           </div>
         </Note>
       )}
 
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
-        {stats.map(s => <div key={s.label} className="flex flex-col-reverse justify-end gap-1"><dt className="text-[13px] text-ink-2">{s.label}</dt><dd className="text-[28px] font-medium leading-8">{s.value}</dd></div>)}
-      </dl>
+      <Panel className="overflow-hidden p-0 sm:p-0">
+        <div className="grid grid-cols-2 divide-y divide-line-subtle sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+          <StatTile label="Menunggu keputusan" value={openCount} tone="wait" icon={<UserCheck className="h-4 w-4" />} />
+          <StatTile label="Bukti kuat" value={strongCount} tone="bad" icon={<ShieldAlert className="h-4 w-4" />} />
+          <StatTile label="Belum pasti" value={uncertainCount} tone="info" icon={<HelpCircle className="h-4 w-4" />} />
+          <StatTile label="Kedaluwarsa" value={expiredCount} tone="neutral" icon={<Clock className="h-4 w-4" />} />
+        </div>
+        {evidence.length > 0 && (
+          <div className="border-t border-line-subtle px-4 py-3.5 sm:px-5">
+            <BreakdownBar
+              label="Komposisi bukti tercatat"
+              segments={[
+                { key: "strong", label: "Bukti kuat", value: strongCount, barClass: "bg-bad", dotClass: "bg-bad" },
+                { key: "uncertain", label: "Belum pasti", value: uncertainCount, barClass: "bg-accent", dotClass: "bg-accent" },
+                { key: "expired", label: "Kedaluwarsa", value: expiredCount, barClass: "bg-control", dotClass: "bg-control" },
+                { key: "rejected", label: "Ditolak", value: rejectedCount, barClass: "bg-control/45", dotClass: "bg-control/60" },
+              ]}
+            />
+          </div>
+        )}
+      </Panel>
 
       <section aria-labelledby="judul-antrean">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <h2 id="judul-antrean" className="text-[17px] font-semibold leading-6">Usulan dan permintaan</h2>
+          <h2 id="judul-antrean" className="text-[17px] font-bold leading-6 tracking-[-0.01em] text-ink">Usulan dan permintaan</h2>
           <Segmented<Filter> label="Saring antrean" value={filter} onChange={setFilter} options={FILTERS} />
         </div>
         {reviews.length === 0 ? (
           <Panel>
             {loading ? <p className="text-ink-2">Memuat antrean…</p> : (
-              <EmptyState title={filter === "OPEN" ? "Tidak ada yang menunggu" : "Belum ada di bagian ini"} action={filter !== "" && <Button size="sm" onClick={() => setFilter("")}>Tampilkan semua</Button>}>Usulan baru muncul setelah AI Evidence Agent selesai menyelidiki, atau saat pengguna minta peninjauan.</EmptyState>
+              <EmptyState title={filter === "OPEN" ? "Tidak ada yang menunggu" : "Belum ada di bagian ini"} action={filter !== "" && <Button size="sm" variant="soft" onClick={() => setFilter("")}>Tampilkan semua</Button>}>Usulan baru muncul setelah AI Evidence Agent selesai menyelidiki, atau saat pengguna minta peninjauan.</EmptyState>
             )}
           </Panel>
         ) : (
           <ul className="grid gap-4" aria-busy={loading}>
             {reviews.map(r => (
               <li key={r.id}>
-                <Panel className="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-6 lg:grid-cols-[minmax(0,1fr)_220px]">
+                <Panel className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_228px]">
                   {r.proposal ? <ProposalView proposal={r.proposal} /> : (
                     <div>
-                      <h3 className="break-all font-mono text-[17px] font-medium leading-6">{r.account_number}</h3>
+                      <h3 className="break-all font-mono text-[17px] font-semibold leading-6">{r.account_number}</h3>
                       <p className="mt-1 max-w-[65ch] text-ink-2">{r.evidence_record?.extracted_summary ?? "Belum ada usulan AI untuk tujuan ini. Minta cek ulang supaya AI menyelidikinya."}</p>
                     </div>
                   )}
-                  <div className="flex flex-col gap-4">
-                    <div className="space-y-1 text-[13px] text-ink-2">
+                  <div className="flex flex-col justify-between gap-4 border-t border-line-subtle pt-5 lg:border-s lg:border-t-0 lg:ps-6 lg:pt-0">
+                    <div className="space-y-1.5 text-[12.5px] text-ink-2">
                       <Status tone={reviewTone[r.status]}>{disputeText(r, STATUS_ACTION[r.status])?.label ?? reviewLabel[r.status] ?? r.status}</Status>
-                      <p>{REASON[r.reason_type] ?? r.reason_type}</p>
+                      <p className="pt-1 font-medium text-ink">{REASON[r.reason_type] ?? r.reason_type}</p>
                       <p className="text-ink-3">{formatDateTime(r.created_at)}</p>
-                      {r.evidence_record && <p className="pt-2">Bukti saat ini: {evidenceLabel[r.evidence_record.status].toLowerCase()}{r.evidence_record.expires_at && `, sampai ${formatDate(r.evidence_record.expires_at)}`}</p>}
-                      {r.reviewer_notes && <p className="break-words pt-2 text-ink">{r.reviewer_notes}</p>}
+                      {r.evidence_record && <p className="pt-1">Bukti: <span className="font-medium text-ink">{evidenceLabel[r.evidence_record.status].toLowerCase()}</span>{r.evidence_record.expires_at && `, s/d ${formatDate(r.evidence_record.expires_at)}`}</p>}
+                      {r.reviewer_notes && <p className="break-words rounded-lg bg-surface-tint p-2.5 text-ink">{r.reviewer_notes}</p>}
                     </div>
                     {r.status === "OPEN" && canDecide && (
                       <div className="flex flex-wrap gap-2 lg:grid">
                         <Button variant="primary" onClick={() => setResolving({ review: r, action: "APPROVE_STRONG" })}>{disputeText(r, "APPROVE_STRONG")?.button ?? "Setujui"}</Button>
                         <Button variant="danger" onClick={() => setResolving({ review: r, action: "REJECT" })}>{disputeText(r, "REJECT")?.button ?? "Tolak"}</Button>
-                        <Button onClick={() => setResolving({ review: r, action: "REQUEST_RECHECK" })}>Cek ulang AI</Button>
+                        <Button variant="soft" onClick={() => setResolving({ review: r, action: "REQUEST_RECHECK" })}>Cek ulang AI</Button>
                       </div>
                     )}
                   </div>
@@ -221,19 +237,19 @@ export default function ReviewerConsoleTab({ role, onSwitchRole, onChanged, noti
       <Panel>
         <PanelHeader title="Bukti tercatat" sub="Catatan inilah yang dibaca sistem transfer, bukan jawaban AI" />
         {evidence.length === 0 ? <EmptyState title="Belum ada bukti">Bukti tercatat setelah peninjau menyetujui sebuah usulan.</EmptyState> : (
-          <ul className="-my-4 divide-y divide-line">
+          <ul className="-my-3 divide-y divide-line-subtle">
             {evidence.map(ev => (
-              <li key={ev.id} className="grid grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-2 py-4 lg:grid-cols-[132px_minmax(0,1fr)_auto]">
-                <div>
-                  <p className="break-all font-mono text-[13px] leading-5">{ev.account_number}</p>
+              <li key={ev.id} className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-5 gap-y-2 py-4 lg:grid-cols-[150px_minmax(0,1fr)_auto]">
+                <div className="space-y-1.5">
+                  <p className="break-all font-mono text-[13px] font-semibold leading-5 text-ink">{ev.account_number}</p>
                   <Status tone={evidenceTone[ev.status]}>{evidenceLabel[ev.status]}</Status>
                 </div>
                 <div className="min-w-0">
-                  <p className="break-words">{ev.extracted_summary ?? "Ringkasan belum ditulis"}</p>
-                  <p className="mt-1 break-words text-[13px] text-ink-3">{String(ev.source_name ?? ev.source_doc_id ?? "Sumber tidak dicatat")}{ev.expires_at && `, berlaku sampai ${formatDate(ev.expires_at)}`}</p>
+                  <p className="break-words text-ink">{ev.extracted_summary ?? "Ringkasan belum ditulis"}</p>
+                  <p className="mt-1 break-words text-[12.5px] text-ink-3">{String(ev.source_name ?? ev.source_doc_id ?? "Sumber tidak dicatat")}{ev.expires_at && `, berlaku sampai ${formatDate(ev.expires_at)}`}</p>
                 </div>
                 {canDecide && (
-                  <div className="-ms-3 flex items-start lg:ms-0">
+                  <div className="flex items-start gap-1">
                     <Button size="sm" variant="quiet" aria-label={`Koreksi bukti ${ev.account_number}`} onClick={() => setEditing(ev)}>Koreksi</Button>
                     <Button size="sm" variant="quiet" aria-label={`Hapus bukti ${ev.account_number}`} className="text-bad hover:bg-bad-soft hover:text-bad" onClick={() => setDeleting(ev)}>Hapus</Button>
                   </div>
@@ -248,7 +264,7 @@ export default function ReviewerConsoleTab({ role, onSwitchRole, onChanged, noti
       {editing && <EditDialog evidence={editing} role={role} notify={notify} onClose={() => setEditing(null)} onDone={reload} />}
       {deleting && (
         <Modal title={`Hapus bukti ${deleting.account_number}?`} onClose={() => setDeleting(null)}>
-          <p className="text-ink-2">Transfer ke tujuan ini tidak akan ditahan lagi. Buktinya tidak bisa dikembalikan, tapi catatan penghapusannya tetap ada di audit log.</p>
+          <p className="text-[13.5px] text-ink-2">Transfer ke tujuan ini tidak akan ditahan lagi. Buktinya tidak bisa dikembalikan, tapi catatan penghapusannya tetap ada di audit log.</p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Button variant="dangerSolid" disabled={busy} onClick={remove}>{busy ? "Menghapus…" : "Hapus bukti"}</Button>
             <Button onClick={() => setDeleting(null)}>Batal</Button>

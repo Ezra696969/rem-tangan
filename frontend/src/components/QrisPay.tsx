@@ -24,10 +24,10 @@ function dots(seed: string) {
 
 function FakeQr({ seed, className }: { seed: string; className?: string }) {
   return (
-    <svg viewBox={`-1 -1 ${SIZE + 2} ${SIZE + 2}`} className={cn("block bg-white text-ink", className)} aria-hidden="true">
+    <svg viewBox={`-1 -1 ${SIZE + 2} ${SIZE + 2}`} className={cn("block bg-white text-[#0f1f45]", className)} aria-hidden="true">
       <path d={dots(seed)} fill="currentColor" shapeRendering="crispEdges" />
       {CORNERS.map(([x, y]) => <g key={`${x}-${y}`} fill="currentColor"><path fillRule="evenodd" d={`M${x} ${y}h7v7h-7zM${x + 1} ${y + 1}v5h5v-5z`} /><rect x={x + 2} y={y + 2} width="3" height="3" /></g>)}
-      <text x={SIZE / 2} y="13.9" textAnchor="middle" fontSize="4" fontWeight="600" fill="currentColor">SIMULASI</text>
+      <text x={SIZE / 2} y="13.9" textAnchor="middle" fontSize="4" fontWeight="700" fill="#1d4ed8">SIMULASI</text>
     </svg>
   );
 }
@@ -54,7 +54,6 @@ export default function QrisPay({ role, sending, disabled, error, onPay, onEdit 
   }, [role]);
   useEffect(() => { load(); }, [load]);
 
-  // Fokus mengikuti langkahnya: ke nominal setelah memilih, kembali ke QR tadi saat ganti.
   useEffect(() => {
     if (picked) formRef.current?.querySelector<HTMLElement>('[name="nominal"]')?.focus();
     else if (lastPicked.current) listRef.current?.querySelector<HTMLElement>(`[data-id="${lastPicked.current}"]`)?.focus();
@@ -77,18 +76,18 @@ export default function QrisPay({ role, sending, disabled, error, onPay, onEdit 
   if (!picked) {
     return (
       <div ref={listRef} className="flex flex-1 flex-col bg-surface px-5 pb-5 pt-4">
-        <p className="font-medium">Pilih contoh QR</p>
-        <p className="mt-0.5 text-[13px] text-ink-2">Ini gambar simulasi, tidak bisa dipakai membayar sungguhan.</p>
+        <p className="font-semibold text-ink">Pilih contoh QR</p>
+        <p className="mt-0.5 text-[12.5px] text-ink-2">Gambar simulasi fiktif, tidak bisa dipakai membayar sungguhan.</p>
         {loadError ? (
-          <div className="mt-6"><EmptyState title="Contoh QR belum bisa dimuat" action={<Button size="sm" onClick={load}>Muat lagi</Button>}>Cek sambungan ke server.</EmptyState></div>
-        ) : !merchants ? <p className="mt-6 text-ink-2">Memuat contoh QR…</p> : (
-          <ul className="mt-4 grid grid-cols-2 gap-2">
+          <div className="mt-5"><EmptyState title="Contoh QR belum bisa dimuat" action={<Button size="sm" onClick={load}>Muat lagi</Button>}>Cek sambungan ke server.</EmptyState></div>
+        ) : !merchants ? <p className="mt-6 text-[13px] text-ink-2">Memuat contoh QR…</p> : (
+          <ul className="mt-4 grid grid-cols-2 gap-2.5">
             {merchants.map(m => (
               <li key={m.destination}>
-                <button type="button" data-id={m.destination} onClick={() => pick(m)} className="flex h-full w-full flex-col items-center rounded-xl border border-line px-2 pb-3 pt-3 text-center transition-colors hover:bg-raised">
-                  <FakeQr seed={m.destination} className="w-full max-w-24 rounded" />
-                  <span className="mt-2 max-w-full break-words text-[13px] font-medium leading-[18px]">{m.name}</span>
-                  <span className="mt-0.5 font-mono text-[12px] text-ink-2">{m.destination}</span>
+                <button type="button" data-id={m.destination} onClick={() => pick(m)} className="flex h-full w-full flex-col items-center rounded-xl border border-line bg-surface-tint px-2.5 pb-3 pt-3 text-center transition-[border-color,background-color,box-shadow] duration-150 hover:border-accent hover:bg-accent-soft hover:shadow-ctrl">
+                  <FakeQr seed={m.destination} className="w-full max-w-24 rounded-lg border border-line-subtle p-1" />
+                  <span className="mt-2 max-w-full break-words text-[12.5px] font-semibold leading-[17px] text-ink">{m.name}</span>
+                  <span className="mt-0.5 font-mono text-[11px] text-ink-3">{m.destination}</span>
                 </button>
               </li>
             ))}
@@ -100,21 +99,21 @@ export default function QrisPay({ role, sending, disabled, error, onPay, onEdit 
 
   return (
     <form ref={formRef} onSubmit={submit} noValidate className="flex flex-1 flex-col gap-4 bg-surface px-5 pb-5 pt-4">
-      <div className="flex items-center gap-3 border-b border-line pb-4">
-        <FakeQr seed={picked.destination} className="w-20 flex-none rounded border border-line" />
+      <div className="flex items-center gap-3 rounded-xl border border-line bg-surface-tint p-3">
+        <FakeQr seed={picked.destination} className="w-[72px] flex-none rounded-lg border border-line-subtle p-1" />
         <div className="min-w-0 flex-1">
-          <p className="text-[13px] text-ink-2">Bayar ke merchant</p>
-          <p className="break-words font-medium">{picked.name}</p>
-          <p className="font-mono text-[13px] text-ink-2">{picked.destination}</p>
+          <p className="text-[12px] font-medium text-ink-2">Bayar ke merchant</p>
+          <p className="break-words font-semibold text-ink">{picked.name}</p>
+          <p className="font-mono text-[12px] text-ink-2">{picked.destination}</p>
         </div>
-        <Button size="sm" variant="quiet" className="-me-3 self-start" onClick={change}>Ganti</Button>
+        <Button size="sm" variant="soft" className="self-start" onClick={change}>Ganti</Button>
       </div>
       <AmountField value={amount} error={amountError} placeholder="50.000" onChange={v => { setAmount(v); setAmountError(undefined); onEdit(); }} />
       <Field label="Catatan (opsional)">
         {f => <input {...f} name="catatan" autoComplete="off" placeholder="Belanja mingguan" maxLength={140} className={inputCls} value={note} onChange={e => setNote(e.target.value)} />}
       </Field>
       <div className="mt-auto pt-2">
-        {error && <p role="alert" className="mb-3 text-[13px] text-bad">{error}</p>}
+        {error && <p role="alert" className="mb-3 rounded-xl border border-bad-line bg-bad-soft px-3 py-2 text-[13px] text-bad">{error}</p>}
         <Button type="submit" variant="primary" size="lg" disabled={sending || disabled} className="w-full">{sending ? "Membayar…" : "Bayar"}</Button>
       </div>
     </form>
