@@ -2,28 +2,35 @@
 import { useState } from "react";
 import { Moon, RotateCcw, Sun } from "lucide-react";
 import type { Role } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { Button, Modal, Segmented } from "./ui";
 
 const ROLES: { value: Role; label: string }[] = [
   { value: "END_USER", label: "Pengguna" }, { value: "REVIEWER", label: "Peninjau" }, { value: "ADMIN", label: "Admin" },
 ];
 
-export default function Header({ title, subtitle, role, onRole, onReset, resetting, theme, onToggleTheme, headingRef }: {
-  title: string; subtitle: string; role: Role; onRole: (r: Role) => void;
+export default function Header({ title, subtitle, narrow, onShowGuide, role, onRole, onReset, resetting, theme, onToggleTheme, headingRef }: {
+  title: string; subtitle?: string; narrow: boolean;
+  /** Hanya terisi kalau layarnya punya panduan dan panduannya sedang tertutup. */
+  onShowGuide?: () => void;
+  role: Role; onRole: (r: Role) => void;
   onReset: () => Promise<void>; resetting: boolean;
   theme: "light" | "dark"; onToggleTheme: () => void;
   headingRef: React.Ref<HTMLHeadingElement>;
 }) {
   const [confirming, setConfirming] = useState(false);
   return (
-    <header className="border-b border-line bg-surface/90 backdrop-blur-md md:sticky md:top-0 md:z-20">
-      <div className="mx-auto flex w-full max-w-[1360px] flex-wrap items-center gap-x-5 gap-y-3 px-4 py-3 sm:px-8">
-        <div className="min-w-0 flex-1 basis-56">
-          <h1 ref={headingRef} tabIndex={-1} className="text-[20px] font-bold leading-7 tracking-[-0.02em] text-ink">{title}</h1>
-          <p className="text-[13px] text-ink-2">{subtitle}</p>
+    <header>
+      <div className={cn("mx-auto flex w-full flex-wrap items-center gap-x-5 gap-y-3 px-4 pt-6 sm:px-8 md:pt-8", narrow ? "max-w-[1080px]" : "max-w-[1360px]")}>
+        <div className="flex min-w-0 flex-1 basis-56 items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h1 ref={headingRef} tabIndex={-1} className="text-[25px] font-bold leading-8 tracking-[-0.02em] text-ink">{title}</h1>
+            {subtitle && <p className="text-[13px] text-ink-2">{subtitle}</p>}
+          </div>
+          {onShowGuide && <Button id="cara-kerja" variant="link" onClick={onShowGuide} className="text-ink">Cara kerja</Button>}
         </div>
         <div className="flex w-full items-center gap-2 sm:w-auto sm:flex-none sm:gap-2.5">
-          <span className="hidden text-[12px] font-medium text-ink-3 xl:inline" aria-hidden="true">Lihat sebagai</span>
+          <span className="hidden text-[12px] font-medium text-ink-2 xl:inline" aria-hidden="true">Lihat sebagai</span>
           <Segmented<Role> label="Lihat sebagai" value={role} onChange={onRole} options={ROLES} className="min-w-0 flex-1 flex-nowrap" />
           <button
             type="button"

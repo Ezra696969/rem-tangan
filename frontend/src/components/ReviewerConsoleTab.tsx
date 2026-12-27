@@ -1,84 +1,90 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
-import { Clock, HelpCircle, ShieldAlert, UserCheck } from "lucide-react";
-import type { EvidenceRecord, EvidenceStatus, ReviewItem, ReviewStatus, Role } from "@/lib/types";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { AgentTarget, CaseTarget, EvidenceRecord, EvidenceStatus, ReviewItem, Role, Transaction } from "@/lib/types";
 import { api, ApiError } from "@/lib/api";
-import { evidenceLabel, evidenceTone, formatDate, formatDateTime, reviewLabel, reviewTone } from "@/lib/format";
+import { depositPages, destinationName, formatDate, formatIDR, holdLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import ProposalView from "./ProposalView";
-import { BreakdownBar, Button, EmptyState, Field, IconTile, Modal, Note, Panel, PanelHeader, Segmented, StatTile, Status, inputCls } from "./ui";
+import { Button, EmptyState, Field, Modal, Note, Panel, inputCls } from "./ui";
 
 type Action = "APPROVE_STRONG" | "REJECT" | "REQUEST_RECHECK";
-type Filter = ReviewStatus | "";
+type Notify = (m: string, ok?: boolean) => void;
+type Data = { reviews: ReviewItem[]; evidence: EvidenceRecord[]; targets: AgentTarget[] };
 
-const FILTERS: { value: Filter; label: string }[] = [
-  { value: "OPEN", label: "Menunggu" }, { value: "APPROVED", label: "Disetujui" }, { value: "REJECTED", label: "Ditolak" }, { value: "RECHECK_REQUESTED", label: "Dicek ulang" }, { value: "", label: "Semua" },
-];
-const REASON: Record<string, string> = { INCOMPLETE: "Bukti belum lengkap", CONFLICT: "Bukti saling bertentangan", EXPIRED: "Bukti kedaluwarsa", USER_DISPUTE: "Pengguna minta peninjauan", AI_PROPOSAL: "Usulan AI" };
-const DECISION: Record<Action, { title: (target: string) => string; effect: string; example: string; button: string; done: string }> = {
-  APPROVE_STRONG: { title: t => `Tetapkan bukti kuat untuk ${t}?`, effect: "Transfer berikutnya ke tujuan ini akan ditahan sementara, selama buktinya berlaku.", example: "Nomornya tertulis di dua halaman deposit yang berbeda", button: "Tetapkan bukti kuat", done: "Bukti kuat ditetapkan. Transfer berikutnya ke tujuan ini akan ditahan sementara." },
-  REJECT: { title: t => `Tolak bukti untuk ${t}?`, effect: "Transfer ke tujuan ini tidak akan ditahan.", example: "Halamannya hanya membahas berita, bukan halaman deposit", button: "Tolak bukti", done: "Bukti ditolak. Transfer ke tujuan ini tidak akan ditahan." },
-  REQUEST_RECHECK: { title: t => `Minta AI mengecek ulang ${t}?`, effect: "AI membaca halaman contoh sekali lagi, lalu hasilnya kembali ke antrean ini. Bisa makan waktu sampai dua menit.", example: "Kutipannya belum menyebut nama pemilik", button: "Cek ulang", done: "Cek ulang selesai." },
+const EXAMPLE: Record<Action, string> = {
+  APPROVE_STRONG: "Nomornya ada di dua halaman deposit",
+  REJECT: "Buktinya belum cukup",
+  REQUEST_RECHECK: "Kutipannya belum menyebut nama pemilik",
 };
+const STATUS_OPTIONS: Record<EvidenceStatus, string> = { STRONG_EVIDENCE: "Tahan", REJECTED: "Jangan tahan", UNCERTAIN: "Belum pasti", EXPIRED: "Kedaluwarsa" };
 
-const DISPUTE: Record<"APPROVE_STRONG" | "REJECT", { effect: string; button: string; done: string; label: string }> = {
-  APPROVE_STRONG: { effect: "Transfer yang ditinjau kembali ditahan sampai jedanya habis. Transfer berikutnya ke tujuan ini juga ditahan sementara.", button: "Bukti tetap kuat", done: "Bukti tetap kuat. Transfer yang ditinjau kembali ditahan.", label: "Bukti tetap kuat" },
-  REJECT: { effect: "Pengguna bisa langsung melanjutkan transfer yang ditinjau, dan transfer berikutnya ke tujuan ini tidak ditahan.", button: "Tolak bukti", done: "Bukti ditolak. Pengguna sekarang bisa melanjutkan transfernya.", label: "Bukti ditolak" },
-};
-const disputeText = (r: ReviewItem, action: string) => r.reason_type === "USER_DISPUTE" && (action === "APPROVE_STRONG" || action === "REJECT") ? DISPUTE[action] : null;
-const STATUS_ACTION: Record<string, string> = { APPROVED: "APPROVE_STRONG", REJECTED: "REJECT" };
+const card = "rounded-[18px] sm:p-[26px]";
+const field = cn(inputCls, "sm:text-[15px]");
+const heading = "text-[21px] font-bold leading-[1.35] tracking-[-0.01em] text-ink";
+const message = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
-function toLocalInput(iso: string | null) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+/** Alasan singkat di daftar kiri: kenapa kasus ini perlu diputuskan. */
+function caseReason(r: ReviewItem): string {
+  if (r.reason_type === "USER_DISPUTE") return "Pengguna minta ditinjau";
+  if (r.evidence_record?.status === "REJECTED") return "Ada transfer baru ke sini";
+  if (r.proposal?.verdict === "LIKELY_DEPOSIT") return `Ada di ${depositPages(r.proposal)} halaman deposit`;
+  if (r.reason_type === "EXPIRED") return "Buktinya sudah lama";
+  if (r.reason_type === "CONFLICT") return "Buktinya bertentangan";
+  return "Buktinya belum cukup";
 }
 
-function ResolveDialog({ review, action, role, onClose, onDone, notify }: { review: ReviewItem; action: Action; role: Role; onClose: () => void; onDone: () => Promise<void>; notify: (m: string, ok?: boolean) => void }) {
+/** Formulir keputusan, muncul di dalam kasusnya. */
+function DecisionForm({ action, name, isDispute, onSave, onCancel }: {
+  action: Action; name: string; isDispute: boolean; onSave: (note: string, days: number) => Promise<void>; onCancel: () => void;
+}) {
   const [note, setNote] = useState("");
   const [days, setDays] = useState("30");
   const [errors, setErrors] = useState<{ note?: string; days?: string }>({});
   const [busy, setBusy] = useState(false);
-  const text = { ...DECISION[action], ...disputeText(review, action) };
+  const formRef = useRef<HTMLFormElement>(null);
+  useEffect(() => { formRef.current?.querySelector("textarea")?.focus(); }, []);
+
+  const hint = action === "REQUEST_RECHECK" ? "AI mencari sekali lagi. Bisa sampai dua menit."
+    : action === "APPROVE_STRONG" ? "Pengirim akan membaca alasan ini."
+    : isDispute ? "Pengguna akan membaca alasan ini." : undefined;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const n = Number(days);
     const problems = {
-      note: note.trim() ? undefined : "Tulis alasan keputusanmu, supaya bisa ditelusuri nanti.",
-      days: action !== "APPROVE_STRONG" || (Number.isInteger(n) && n >= 1 && n <= 365) ? undefined : "Isi angka 1 sampai 365.",
+      note: note.trim() ? undefined : "Tulis alasannya dulu.",
+      days: action !== "APPROVE_STRONG" || (Number.isInteger(n) && n >= 1 && n <= 365) ? undefined : "Isi 1 sampai 365 hari.",
     };
     setErrors(problems);
-    if (problems.note || problems.days) { (e.currentTarget as HTMLFormElement).querySelector<HTMLElement>(problems.note ? "textarea" : "input")?.focus(); return; }
+    if (problems.note || problems.days) { formRef.current?.querySelector<HTMLElement>(problems.note ? "textarea" : "input")?.focus(); return; }
     setBusy(true);
-    try {
-      const res = await api.resolveReview(review.id, { action, reviewer_notes: note.trim(), expires_days: n || 30 }, role);
-      notify(res.agent_recheck ? `${text.done} ${res.agent_recheck.fallback_reason ? "Mode cadangan dipakai. " : ""}${res.agent_recheck.summary}` : text.done);
-      onClose(); await onDone();
-    } catch (err) { notify(err instanceof ApiError ? err.message : "Keputusan gagal disimpan. Coba lagi.", false); setBusy(false); }
+    try { await onSave(note.trim(), action === "APPROVE_STRONG" ? n : 30); } finally { setBusy(false); }
   }
 
   return (
-    <Modal title={text.title(review.account_number)} sub={text.effect} onClose={onClose}>
-      <form onSubmit={submit} noValidate className="grid gap-4">
-        <Field label="Alasan keputusan" error={errors.note} hint={disputeText(review, action) ? "Kalimat ini ditampilkan ke pengguna yang minta peninjauan." : action === "APPROVE_STRONG" ? "Kalimat ini ikut tampil ke pengirim saat transfernya ditahan." : undefined}>
-          {f => <textarea {...f} rows={3} className={cn(inputCls, "py-2.5")} value={note} onChange={e => { setNote(e.target.value); setErrors({}); }} placeholder={text.example} />}
-        </Field>
-        {action === "APPROVE_STRONG" && (
-          <Field label="Berlaku berapa hari" error={errors.days}>
-            {f => <input {...f} type="number" min={1} max={365} inputMode="numeric" className={cn(inputCls, "max-w-32")} value={days} onChange={e => { setDays(e.target.value); setErrors({}); }} />}
-          </Field>
-        )}
-        <div className="mt-2 flex flex-wrap gap-3">
-          <Button type="submit" variant={action === "REJECT" ? "dangerSolid" : "primary"} disabled={busy}>{busy ? "Memproses…" : text.button}</Button>
-          <Button onClick={onClose}>Batal</Button>
-        </div>
-      </form>
-    </Modal>
+    <form ref={formRef} onSubmit={submit} noValidate aria-label={`${action === "APPROVE_STRONG" ? "Tahan" : action === "REJECT" ? "Jangan tahan" : "Cek ulang"} ${name}`} className="mt-3.5">
+      <Field label="Alasan" error={errors.note} hint={hint}>
+        {f => <textarea {...f} rows={2} className={cn(field, "py-3")} value={note} onChange={e => { setNote(e.target.value); setErrors({}); }} placeholder={EXAMPLE[action]} />}
+      </Field>
+      {action === "APPROVE_STRONG" && (
+        <>
+          <label className="mt-3.5 flex items-center gap-2.5 font-semibold text-ink">
+            Berlaku
+            <input type="number" min={1} max={365} inputMode="numeric" aria-invalid={errors.days ? true : undefined} aria-describedby={errors.days ? "berlaku-salah" : undefined} className={cn(field, "min-h-12 w-[84px]")} value={days} onChange={e => { setDays(e.target.value); setErrors({}); }} />
+            hari
+          </label>
+          {errors.days && <p id="berlaku-salah" className="mt-1.5 text-[12.5px] text-bad">{errors.days}</p>}
+        </>
+      )}
+      <div className="mt-[22px] flex flex-wrap items-center gap-5">
+        <Button type="submit" size="lg" variant={action === "REJECT" ? "danger" : "primary"} disabled={busy}>{busy ? "Menyimpan…" : action === "REQUEST_RECHECK" ? "Cek ulang" : "Simpan"}</Button>
+        <Button variant="link" className="text-[15px]" onClick={onCancel}>Batal</Button>
+      </div>
+    </form>
   );
 }
 
-function EditDialog({ evidence, role, onClose, onDone, notify }: { evidence: EvidenceRecord; role: Role; onClose: () => void; onDone: () => Promise<void>; notify: (m: string, ok?: boolean) => void }) {
+function EditDialog({ evidence, name, role, onClose, onDone, notify }: { evidence: EvidenceRecord; name: string; role: Role; onClose: () => void; onDone: () => Promise<void>; notify: Notify }) {
   const [status, setStatus] = useState<EvidenceStatus>(evidence.status);
   const [summary, setSummary] = useState(evidence.extracted_summary ?? "");
   const [expires, setExpires] = useState(toLocalInput(evidence.expires_at));
@@ -92,19 +98,19 @@ function EditDialog({ evidence, role, onClose, onDone, notify }: { evidence: Evi
     setBusy(true);
     try {
       await api.patchEvidence(evidence.id, { status, extracted_summary: summary || null, expires_at: expires ? new Date(expires).toISOString() : null, reason: reason.trim() }, role);
-      notify("Koreksi bukti disimpan."); onClose(); await onDone();
-    } catch (err) { notify(err instanceof ApiError ? err.message : "Koreksi gagal disimpan. Coba lagi.", false); setBusy(false); }
+      notify("Koreksi tersimpan."); onClose(); await onDone();
+    } catch (err) { notify(message(err, "Koreksi gagal disimpan. Coba lagi."), false); setBusy(false); }
   }
 
   return (
-    <Modal title={`Koreksi bukti ${evidence.account_number}`} onClose={onClose}>
+    <Modal title={`Koreksi ${name}`} sub={evidence.account_number} onClose={onClose}>
       <form onSubmit={submit} noValidate className="grid gap-4">
-        <Field label="Status">{f => <select {...f} className={inputCls} value={status} onChange={e => setStatus(e.target.value as EvidenceStatus)}>{Object.entries(evidenceLabel).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>}</Field>
+        <Field label="Keputusan">{f => <select {...f} className={inputCls} value={status} onChange={e => setStatus(e.target.value as EvidenceStatus)}>{Object.entries(STATUS_OPTIONS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>}</Field>
         <Field label="Ringkasan bukti">{f => <textarea {...f} rows={3} className={cn(inputCls, "py-2.5")} value={summary} onChange={e => setSummary(e.target.value)} />}</Field>
         <Field label="Berlaku sampai">{f => <input {...f} type="datetime-local" className={inputCls} value={expires} onChange={e => setExpires(e.target.value)} />}</Field>
         <Field label="Alasan koreksi" error={error} hint="Tersimpan di audit log.">{f => <input {...f} name="alasan" className={inputCls} value={reason} onChange={e => { setReason(e.target.value); setError(null); }} placeholder="Tanggal di halaman aslinya salah baca" />}</Field>
         <div className="mt-2 flex flex-wrap gap-3">
-          <Button type="submit" variant="primary" disabled={busy}>{busy ? "Menyimpan…" : "Simpan koreksi"}</Button>
+          <Button type="submit" variant="primary" disabled={busy}>{busy ? "Menyimpan…" : "Simpan"}</Button>
           <Button onClick={onClose}>Batal</Button>
         </div>
       </form>
@@ -112,165 +118,251 @@ function EditDialog({ evidence, role, onClose, onDone, notify }: { evidence: Evi
   );
 }
 
-export default function ReviewerConsoleTab({ role, onSwitchRole, onChanged, notify, refreshKey }: {
-  role: Role; onSwitchRole: (r: Role) => void; onChanged: () => Promise<void>; notify: (m: string, ok?: boolean) => void; refreshKey: number;
+function toLocalInput(iso: string | null) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+type Decided = { key: string; account: string; label: string; why: string; extra?: string; decidedAt?: string; evidence?: EvidenceRecord; proposal?: ReviewItem["proposal"] };
+
+/** Satu baris per tujuan: catatan bukti yang berlaku sekarang, ditambah keputusan yang catatannya sudah tidak ada. */
+function decidedRows({ reviews, evidence }: Data): Decided[] {
+  const open = reviews.filter(r => r.status === "OPEN");
+  const resolved = reviews.filter(r => r.status === "APPROVED" || r.status === "REJECTED")
+    .sort((a, b) => String(b.resolved_at ?? "").localeCompare(String(a.resolved_at ?? "")));
+  const rows: Decided[] = evidence
+    .filter(e => e.status === "STRONG_EVIDENCE" || e.status === "REJECTED" || !open.some(r => r.evidence_id === e.id))
+    .map(e => {
+      const wanted = e.status === "REJECTED" ? "REJECTED" : "APPROVED";
+      const last = resolved.find(r => r.account_number === e.account_number);
+      const review = last?.status === wanted ? last : undefined;
+      const summary = e.extracted_summary ?? "Ringkasan belum ditulis.";
+      const why = (e.status === "REJECTED" && review?.reviewer_notes) || summary;
+      return { key: e.id, account: e.account_number, label: holdLabel(e), why, extra: why === summary ? undefined : summary, decidedAt: review?.resolved_at as string | undefined, evidence: e, proposal: last?.proposal };
+    });
+  for (const r of resolved) {
+    if (evidence.some(e => e.account_number === r.account_number) || rows.some(x => x.account === r.account_number)) continue;
+    rows.push({ key: r.id, account: r.account_number, label: r.status === "APPROVED" ? "Bukti dihapus, tidak ditahan" : "Tidak ditahan", why: r.reviewer_notes ?? "", decidedAt: r.resolved_at as string | undefined, proposal: r.proposal });
+  }
+  return rows;
+}
+
+export default function ReviewerConsoleTab({ role, transactions, target, rechecking, onRechecking, onSwitchRole, onChanged, notify, refreshKey }: {
+  role: Role; transactions: Transaction[]; target: CaseTarget | null;
+  /** Disimpan di halaman, supaya cek ulang yang berjalan tetap terlihat setelah pindah layar. */
+  rechecking: string | null; onRechecking: (id: string | null) => void;
+  onSwitchRole: (r: Role) => void; onChanged: () => Promise<void>; notify: Notify; refreshKey: number;
 }) {
-  const [filter, setFilter] = useState<Filter>("OPEN");
-  const [reviews, setReviews] = useState<ReviewItem[]>([]);
-  const [evidence, setEvidence] = useState<EvidenceRecord[]>([]);
-  const [openCount, setOpenCount] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [resolving, setResolving] = useState<{ review: ReviewItem; action: Action } | null>(null);
+  const [data, setData] = useState<Data | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [showDecided, setShowDecided] = useState(!!target && !target.reviewId);
+  const [selected, setSelected] = useState<string | null>(target?.reviewId ?? null);
+  const [action, setAction] = useState<Action | null>(null);
   const [editing, setEditing] = useState<EvidenceRecord | null>(null);
   const [deleting, setDeleting] = useState<EvidenceRecord | null>(null);
   const [busy, setBusy] = useState(false);
+  const pendingTarget = useRef(target);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const decidedTabRef = useRef<HTMLButtonElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
-      const [r, e, open] = await Promise.all([
-        api.getReviews({ status: filter }, role),
-        api.getEvidence({}, role),
-        filter === "OPEN" ? null : api.getReviews({ status: "OPEN" }, role),
-      ]);
-      setReviews(r.items); setEvidence(e.items); setOpenCount((open ?? r).items.length);
-    } catch (err) { notify(err instanceof ApiError ? err.message : "Antrean gagal dimuat. Coba lagi.", false); }
-    finally { setLoading(false); }
-  }, [filter, role, notify]);
+      const [r, e, s] = await Promise.all([api.getReviews({}, role), api.getEvidence({}, role), api.getSyntheticSources(role)]);
+      // Kasus yang dituju ternyata sudah diputuskan: buka di tab sebelahnya.
+      const wanted = pendingTarget.current;
+      pendingTarget.current = null;
+      if (wanted?.reviewId && !r.items.some(x => x.id === wanted.reviewId && x.status === "OPEN")) setShowDecided(true);
+      setData({ reviews: r.items, evidence: e.items, targets: s.targets });
+      setLoadError(false);
+    } catch { setLoadError(true); }
+  }, [role]);
   useEffect(() => { load(); }, [load, refreshKey]);
 
-  const reload = useCallback(async () => { await Promise.all([load(), onChanged()]); }, [load, onChanged]);
+  const canDecide = role !== "END_USER";
+  const open = data?.reviews.filter(r => r.status === "OPEN") ?? [];
+  const decided = data ? decidedRows(data) : [];
+  const current = open.find(r => r.id === selected) ?? open[0];
+  const nameOf = (account: string, proposal?: ReviewItem["proposal"]) => destinationName(account, data?.targets ?? [], proposal);
+
+  const focusHeading = () => setTimeout(() => headingRef.current?.focus({ preventScroll: true }), 0);
+
+  function pick(id: string) {
+    setSelected(id); setAction(null);
+    // Di layar kecil kasusnya ada di bawah daftar.
+    if (window.matchMedia("(max-width: 819px)").matches) setTimeout(() => headingRef.current?.scrollIntoView({ block: "center" }), 0);
+  }
+
+  function closeForm() {
+    const label = action;
+    setAction(null);
+    setTimeout(() => actionsRef.current?.querySelector<HTMLElement>(`[data-action="${label}"]`)?.focus(), 0);
+  }
+
+  async function decide(review: ReviewItem, note: string, days: number) {
+    if (!action) return;
+    const name = nameOf(review.account_number, review.proposal);
+    if (action === "REQUEST_RECHECK") {
+      setAction(null); onRechecking(review.id); focusHeading();
+      try {
+        const res = await api.resolveReview(review.id, { action, reviewer_notes: note, expires_days: days }, role);
+        const next = res.agent_recheck?.review_item?.id;
+        if (next) setSelected(cur => (cur === null || cur === review.id ? next : cur));
+        notify(`Cek ulang ${name} selesai.${res.agent_recheck?.fallback_reason ? " AI tidak dipakai kali ini, jadi hasilnya lebih mudah keliru." : ""}${res.agent_recheck?.proposals.length ? "" : " Tidak ada bukti baru."}`);
+      } catch (e) { notify(message(e, "Cek ulang gagal. Coba lagi."), false); }
+      finally { onRechecking(null); await onChanged(); }
+      return;
+    }
+    const strong = action === "APPROVE_STRONG";
+    try {
+      const res = await api.resolveReview(review.id, { action, reviewer_notes: note, expires_days: days }, role);
+      const disputed = res.review.reason_type === "USER_DISPUTE" && transactions.find(t => t.id === review.transaction_id)?.status === "UNDER_REVIEW";
+      notify(disputed
+        ? strong ? "Tersimpan. Transfer yang ditinjau kembali ditahan." : "Tersimpan. Pengguna sekarang bisa melanjutkan transfernya."
+        : strong ? `Tersimpan. Transfer berikutnya ke ${name} akan ditahan dulu.` : `Tersimpan. Transfer ke ${name} tidak ditahan.`);
+      setAction(null); setSelected(null);
+      await load(); focusHeading(); await onChanged();
+    } catch (e) { notify(message(e, "Keputusan gagal disimpan. Coba lagi."), false); }
+  }
 
   async function remove() {
     if (!deleting) return;
     setBusy(true);
-    try { await api.deleteEvidence(deleting.id, role); notify("Bukti dihapus."); setDeleting(null); await reload(); }
-    catch (e) { notify(e instanceof ApiError ? e.message : "Bukti gagal dihapus. Coba lagi.", false); }
+    try { await api.deleteEvidence(deleting.id, role); notify("Bukti dihapus."); setDeleting(null); await load(); decidedTabRef.current?.focus(); await onChanged(); }
+    catch (e) { notify(message(e, "Bukti gagal dihapus. Coba lagi."), false); }
     finally { setBusy(false); }
   }
 
-  const canDecide = role !== "END_USER";
-  const count = (s: EvidenceStatus) => evidence.filter(e => e.status === s).length;
-  const strongCount = count("STRONG_EVIDENCE");
-  const uncertainCount = count("UNCERTAIN");
-  const expiredCount = count("EXPIRED");
-  const rejectedCount = count("REJECTED");
+  const tabCls = (on: boolean) => cn("-mb-px min-h-11 border-b-[3px] border-transparent font-semibold text-ink-2 transition-colors hover:text-ink", on && "border-accent text-accent hover:text-accent");
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+    <div className="text-[15px] leading-[1.5]">
       {!canDecide && (
-        <Note tone="info" icon={<UserCheck className="h-[18px] w-[18px]" />}>
-          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-            <p className="min-w-0 flex-1 basis-60 text-ink">Sebagai pengguna, kamu bisa melihat antrean ini. Hanya <strong>peninjau</strong> yang bisa memutuskan.</p>
-            <Button size="sm" variant="primary" onClick={() => onSwitchRole("REVIEWER")}>Lihat sebagai peninjau</Button>
-          </div>
-        </Note>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
+          <p className="text-ink">Kamu cuma bisa melihat. Yang memutuskan peninjau.</p>
+          <Button variant="link" className="text-[15px] text-ink" onClick={() => onSwitchRole("REVIEWER")}>Lihat sebagai peninjau</Button>
+        </div>
       )}
 
-      <Panel className="overflow-hidden p-0 sm:p-0">
-        <div className="grid grid-cols-2 divide-y divide-line-subtle sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-          <StatTile label="Menunggu keputusan" value={openCount} tone="wait" icon={<UserCheck className="h-4 w-4" />} />
-          <StatTile label="Bukti kuat" value={strongCount} tone="bad" icon={<ShieldAlert className="h-4 w-4" />} />
-          <StatTile label="Belum pasti" value={uncertainCount} tone="info" icon={<HelpCircle className="h-4 w-4" />} />
-          <StatTile label="Kedaluwarsa" value={expiredCount} tone="neutral" icon={<Clock className="h-4 w-4" />} />
-        </div>
-        {evidence.length > 0 && (
-          <div className="border-t border-line-subtle px-4 py-3.5 sm:px-5">
-            <BreakdownBar
-              label="Komposisi bukti tercatat"
-              segments={[
-                { key: "strong", label: "Bukti kuat", value: strongCount, barClass: "bg-bad", dotClass: "bg-bad" },
-                { key: "uncertain", label: "Belum pasti", value: uncertainCount, barClass: "bg-accent", dotClass: "bg-accent" },
-                { key: "expired", label: "Kedaluwarsa", value: expiredCount, barClass: "bg-control", dotClass: "bg-control" },
-                { key: "rejected", label: "Ditolak", value: rejectedCount, barClass: "bg-control/45", dotClass: "bg-control/60" },
-              ]}
-            />
-          </div>
-        )}
-      </Panel>
+      <div role="group" aria-label="Saring kasus" className="mb-5 flex gap-6 border-b border-ink/15">
+        <button type="button" aria-pressed={!showDecided} className={tabCls(!showDecided)} onClick={() => { setShowDecided(false); setAction(null); }}>Menunggu{data && ` (${open.length})`}</button>
+        <button ref={decidedTabRef} type="button" aria-pressed={showDecided} className={tabCls(showDecided)} onClick={() => { setShowDecided(true); setAction(null); }}>Sudah diputuskan{data && ` (${decided.length})`}</button>
+      </div>
 
-      <section aria-labelledby="judul-antrean">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <h2 id="judul-antrean" className="text-[17px] font-bold leading-6 tracking-[-0.01em] text-ink">Usulan dan permintaan</h2>
-          <Segmented<Filter> label="Saring antrean" value={filter} onChange={setFilter} options={FILTERS} />
-        </div>
-        {reviews.length === 0 ? (
-          <Panel>
-            {loading ? <p className="text-ink-2">Memuat antrean…</p> : (
-              <EmptyState title={filter === "OPEN" ? "Tidak ada yang menunggu" : "Belum ada di bagian ini"} action={filter !== "" && <Button size="sm" variant="soft" onClick={() => setFilter("")}>Tampilkan semua</Button>}>Usulan baru muncul setelah AI Evidence Agent selesai menyelidiki, atau saat pengguna minta peninjauan.</EmptyState>
-            )}
-          </Panel>
-        ) : (
-          <ul className="grid gap-4" aria-busy={loading}>
-            {reviews.map(r => (
-              <li key={r.id}>
-                <Panel className="grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_228px]">
-                  {r.proposal ? <ProposalView proposal={r.proposal} /> : (
-                    <div>
-                      <h3 className="break-all font-mono text-[17px] font-semibold leading-6">{r.account_number}</h3>
-                      <p className="mt-1 max-w-[65ch] text-ink-2">{r.evidence_record?.extracted_summary ?? "Belum ada usulan AI untuk tujuan ini. Minta cek ulang supaya AI menyelidikinya."}</p>
-                    </div>
-                  )}
-                  <div className="flex flex-col justify-between gap-4 border-t border-line-subtle pt-5 lg:border-s lg:border-t-0 lg:ps-6 lg:pt-0">
-                    <div className="space-y-1.5 text-[12.5px] text-ink-2">
-                      <Status tone={reviewTone[r.status]}>{disputeText(r, STATUS_ACTION[r.status])?.label ?? reviewLabel[r.status] ?? r.status}</Status>
-                      <p className="pt-1 font-medium text-ink">{REASON[r.reason_type] ?? r.reason_type}</p>
-                      <p className="text-ink-3">{formatDateTime(r.created_at)}</p>
-                      {r.evidence_record && <p className="pt-1">Bukti: <span className="font-medium text-ink">{evidenceLabel[r.evidence_record.status].toLowerCase()}</span>{r.evidence_record.expires_at && `, s/d ${formatDate(r.evidence_record.expires_at)}`}</p>}
-                      {r.reviewer_notes && <p className="break-words rounded-lg bg-surface-tint p-2.5 text-ink">{r.reviewer_notes}</p>}
-                    </div>
-                    {r.status === "OPEN" && canDecide && (
-                      <div className="flex flex-wrap gap-2 lg:grid">
-                        <Button variant="primary" onClick={() => setResolving({ review: r, action: "APPROVE_STRONG" })}>{disputeText(r, "APPROVE_STRONG")?.button ?? "Setujui"}</Button>
-                        <Button variant="danger" onClick={() => setResolving({ review: r, action: "REJECT" })}>{disputeText(r, "REJECT")?.button ?? "Tolak"}</Button>
-                        <Button variant="soft" onClick={() => setResolving({ review: r, action: "REQUEST_RECHECK" })}>Cek ulang AI</Button>
+      {loadError ? (
+        <Panel className={card}><EmptyState title="Daftar ini belum bisa dimuat" action={<Button size="sm" onClick={load}>Muat lagi</Button>}>Cek sambungan ke server.</EmptyState></Panel>
+      ) : !data ? (
+        <Panel className={card}><p className="text-ink-2">Memuat…</p></Panel>
+      ) : showDecided ? (
+        <Panel className={card}>
+          {decided.length === 0 ? <p className="text-ink-2">Belum ada yang diputuskan.</p> : (
+            <ul className="-my-2 divide-y divide-line-subtle">
+              {decided.map(d => {
+                const name = nameOf(d.account, d.proposal);
+                return (
+                  <li key={d.key}>
+                    <details open={target?.account === d.account || undefined}>
+                      <summary className="cursor-pointer break-words py-3 font-semibold text-ink-2 hover:text-accent">{name}: {d.label}</summary>
+                      <div className="pb-3">
+                        <p className="max-w-[62ch] break-words text-ink">{d.why}</p>
+                        {d.extra && <p className="mt-1.5 max-w-[62ch] break-words text-ink-2">Catatan bukti: {d.extra}</p>}
+                        <p className="mt-1.5 text-[13.5px] text-ink-2">{d.account}{d.decidedAt && `, diputuskan ${formatDate(d.decidedAt)}`}</p>
+                        {canDecide && d.evidence && (
+                          <div className="mt-1 flex gap-5">
+                            <Button variant="link" className="text-[15px]" aria-label={`Koreksi ${name}`} onClick={() => setEditing(d.evidence!)}>Koreksi</Button>
+                            <Button variant="link" className="text-[15px] text-bad" aria-label={`Hapus ${name}`} onClick={() => setDeleting(d.evidence!)}>Hapus</Button>
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
-                </Panel>
-              </li>
-            ))}
+                    </details>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
+      ) : !current ? (
+        <Panel className={cn(card, "py-[60px] text-center sm:py-[60px]")}>
+          <h2 ref={headingRef} tabIndex={-1} className={heading}>Sudah beres semua</h2>
+          <p className="text-ink-2">Belum ada yang baru.</p>
+        </Panel>
+      ) : (
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 min-[820px]:grid-cols-[300px_minmax(0,1fr)]">
+          <ul aria-label="Kasus yang menunggu" className="grid gap-1.5">
+            {open.map(r => {
+              const on = r.id === current.id;
+              return (
+                <li key={r.id}>
+                  <button type="button" aria-current={on ? "true" : undefined} onClick={() => pick(r.id)}
+                    className={cn("w-full rounded-[14px] border border-transparent px-4 py-3 text-start transition-colors", on ? "border-accent bg-surface" : "hover:bg-raised")}>
+                    <span className="block break-words font-bold text-ink">{nameOf(r.account_number, r.proposal)}</span>
+                    <span className="block text-[13.5px] text-ink-2">{rechecking === r.id ? "Sedang dicek ulang…" : caseReason(r)}</span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
-        )}
-      </section>
-
-      <Panel>
-        <PanelHeader title="Bukti tercatat" sub="Catatan inilah yang dibaca sistem transfer, bukan jawaban AI" />
-        {evidence.length === 0 ? <EmptyState title="Belum ada bukti">Bukti tercatat setelah peninjau menyetujui sebuah usulan.</EmptyState> : (
-          <ul className="-my-3 divide-y divide-line-subtle">
-            {evidence.map(ev => (
-              <li key={ev.id} className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-5 gap-y-2 py-4 lg:grid-cols-[150px_minmax(0,1fr)_auto]">
-                <div className="space-y-1.5">
-                  <p className="break-all font-mono text-[13px] font-semibold leading-5 text-ink">{ev.account_number}</p>
-                  <Status tone={evidenceTone[ev.status]}>{evidenceLabel[ev.status]}</Status>
+          <CaseDetail key={current.id} review={current} name={nameOf(current.account_number, current.proposal)} transaction={transactions.find(t => t.id === current.transaction_id)} headingRef={headingRef}>
+            {rechecking === current.id ? <p role="status" className="mt-[22px] font-semibold text-ink">AI sedang menyelidiki…</p>
+              : !canDecide ? null
+              : action ? <DecisionForm key={action} action={action} name={nameOf(current.account_number, current.proposal)} isDispute={current.reason_type === "USER_DISPUTE"} onSave={(note, days) => decide(current, note, days)} onCancel={closeForm} />
+              : (
+                <div ref={actionsRef} className="mt-[22px] flex flex-wrap items-center gap-x-5 gap-y-3">
+                  <Button data-action="APPROVE_STRONG" variant="primary" size="lg" onClick={() => setAction("APPROVE_STRONG")}>Tahan</Button>
+                  <Button data-action="REJECT" variant="danger" size="lg" onClick={() => setAction("REJECT")}>Jangan tahan</Button>
+                  <Button data-action="REQUEST_RECHECK" variant="link" className="text-[15px]" disabled={!!rechecking} onClick={() => setAction("REQUEST_RECHECK")}>Cek ulang</Button>
                 </div>
-                <div className="min-w-0">
-                  <p className="break-words text-ink">{ev.extracted_summary ?? "Ringkasan belum ditulis"}</p>
-                  <p className="mt-1 break-words text-[12.5px] text-ink-3">{String(ev.source_name ?? ev.source_doc_id ?? "Sumber tidak dicatat")}{ev.expires_at && `, berlaku sampai ${formatDate(ev.expires_at)}`}</p>
-                </div>
-                {canDecide && (
-                  <div className="flex items-start gap-1">
-                    <Button size="sm" variant="quiet" aria-label={`Koreksi bukti ${ev.account_number}`} onClick={() => setEditing(ev)}>Koreksi</Button>
-                    <Button size="sm" variant="quiet" aria-label={`Hapus bukti ${ev.account_number}`} className="text-bad hover:bg-bad-soft hover:text-bad" onClick={() => setDeleting(ev)}>Hapus</Button>
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
+              )}
+          </CaseDetail>
+        </div>
+      )}
 
-      {resolving && <ResolveDialog {...resolving} role={role} notify={notify} onClose={() => setResolving(null)} onDone={reload} />}
-      {editing && <EditDialog evidence={editing} role={role} notify={notify} onClose={() => setEditing(null)} onDone={reload} />}
+      {editing && <EditDialog evidence={editing} name={nameOf(editing.account_number)} role={role} notify={notify} onClose={() => setEditing(null)} onDone={async () => { await load(); await onChanged(); }} />}
       {deleting && (
-        <Modal title={`Hapus bukti ${deleting.account_number}?`} onClose={() => setDeleting(null)}>
-          <p className="text-[13.5px] text-ink-2">Transfer ke tujuan ini tidak akan ditahan lagi. Buktinya tidak bisa dikembalikan, tapi catatan penghapusannya tetap ada di audit log.</p>
+        <Modal title={`Hapus bukti ${nameOf(deleting.account_number)}?`} sub={deleting.account_number} onClose={() => setDeleting(null)}>
+          <p className="text-[13.5px] text-ink-2">Transfer ke tujuan ini tidak akan ditahan lagi. Buktinya tidak bisa dikembalikan. Catatan penghapusannya tetap ada di audit log.</p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <Button variant="dangerSolid" disabled={busy} onClick={remove}>{busy ? "Menghapus…" : "Hapus bukti"}</Button>
+            <Button variant="dangerSolid" disabled={busy} onClick={remove}>{busy ? "Menghapus…" : "Hapus"}</Button>
             <Button onClick={() => setDeleting(null)}>Batal</Button>
           </div>
         </Modal>
       )}
     </div>
+  );
+}
+
+/** Akibat keputusan untuk transfer yang sedang ditinjau. */
+function DisputeNote({ transaction }: { transaction?: Transaction }) {
+  if (!transaction || transaction.status !== "UNDER_REVIEW") return <Note className="mt-4 text-[14px]">Pengguna minta ini ditinjau, tapi transfernya sudah tidak menunggu. Keputusanmu berlaku untuk transfer berikutnya.</Note>;
+  return (
+    <Note tone="hold" className="mt-4 [&>div]:text-[14px]">
+      <p className="font-semibold">Pengguna minta {transaction.merchant_name ? "pembayaran" : "transfer"} {formatIDR(transaction.amount)} ini ditinjau. Uangnya belum terkirim.</p>
+      <ul className="mt-1.5 list-disc ps-5">
+        <li>Tahan: uangnya tetap ditahan sampai jedanya habis.</li>
+        <li>Jangan tahan: pengguna bisa langsung mengirim.</li>
+      </ul>
+    </Note>
+  );
+}
+
+function CaseDetail({ review, name, transaction, headingRef, children }: {
+  review: ReviewItem; name: string; transaction?: Transaction; headingRef: React.Ref<HTMLHeadingElement>; children: React.ReactNode;
+}) {
+  const { proposal } = review;
+  const recheck = review.reviewer_notes?.match(/\(Cek ulang AI: ([\s\S]*)\)$/)?.[1];
+  // Usulan baru sudah tampil di atas sebagai alasan dan kutipan, jadi ringkasannya tidak diulang.
+  const showRecheck = recheck && !recheck.endsWith("Menunggu keputusan peninjau.");
+  return (
+    <Panel className={card}>
+      <p className="break-words text-ink-2">{name === review.account_number ? name : `${name}, ${review.account_number}`}</p>
+      <h2 ref={headingRef} tabIndex={-1} className={heading}>{proposal?.verdict === "LIKELY_DEPOSIT" ? "Diduga tempat deposit judi" : "Belum jelas"}</h2>
+      {proposal ? <ProposalView proposal={proposal} /> : (
+        <p className="mt-2 max-w-[62ch] break-words text-ink">{review.evidence_record?.extracted_summary ?? "AI belum menyelidiki tujuan ini. Pilih Cek ulang."}</p>
+      )}
+      {showRecheck && <p className="mt-2 max-w-[62ch] break-words text-[13.5px] text-ink-2">Hasil cek ulang: {recheck}</p>}
+      {review.reason_type === "USER_DISPUTE" && <DisputeNote transaction={transaction} />}
+      {children}
+    </Panel>
   );
 }

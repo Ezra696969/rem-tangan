@@ -8,8 +8,8 @@ import { cn } from "@/lib/utils";
 import { Button, EmptyState, Field, IconTile, JsonView, Panel, PanelHeader, inputCls } from "./ui";
 
 const DUTIES: { who: string; tone: Tone; icon: typeof Bot; does: string; limit: string }[] = [
-  { who: "AI Evidence Agent", tone: "info", icon: Bot, does: "Membaca halaman contoh, lalu mengusulkan tujuan yang dicurigai beserta kutipannya.", limit: "Tidak bisa menahan transfer atau menyentuh saldo." },
-  { who: "Peninjau", tone: "wait", icon: UserCheck, does: "Menyetujui, menolak, atau meminta cek ulang.", limit: "Setiap keputusan wajib punya alasan." },
+  { who: "Penyelidik AI", tone: "info", icon: Bot, does: "Membaca halaman contoh, lalu mengusulkan tujuan yang dicurigai beserta kutipannya.", limit: "Tidak bisa menahan transfer atau menyentuh saldo." },
+  { who: "Peninjau", tone: "wait", icon: UserCheck, does: "Memilih Tahan, Jangan tahan, atau Cek ulang.", limit: "Setiap keputusan wajib punya alasan." },
   { who: "Sistem transfer", tone: "ok", icon: Cog, does: "Menahan transfer kalau ada bukti kuat yang masih berlaku.", limit: "Tidak memakai AI. Bukti belum pasti atau kedaluwarsa tidak menahan uang." },
   { who: "Pengguna", tone: "neutral", icon: User, does: "Menyalakan perlindungan. Saat ditahan: menunggu jeda lalu tetap kirim, batal, atau minta tinjau.", limit: "Tidak bisa mengubah bukti atau melewati jeda." },
 ];

@@ -13,7 +13,7 @@ import { AmountField, BreakdownBar, Button, EmptyState, Field, IconTile, Panel, 
 
 const SCENARIOS: { acct: string; label: string; result: string; tone: Tone; icon: typeof ShieldCheck }[] = [
   { acct: "8801-0001", label: "Tidak ada bukti", result: "Langsung terkirim", tone: "neutral", icon: ShieldCheck },
-  { acct: "8801-0002", label: "Bukti belum pasti", result: "Terkirim, masuk antrean peninjau", tone: "wait", icon: HelpCircle },
+  { acct: "8801-0002", label: "Bukti belum pasti", result: "Terkirim, masuk Perlu diputuskan", tone: "wait", icon: HelpCircle },
   { acct: "8801-0003", label: "Bukti kuat", result: "Ditahan sebentar (HELD)", tone: "hold", icon: ShieldAlert },
   { acct: "8801-0004", label: "Bukti kedaluwarsa", result: "Terkirim, saran cek ulang", tone: "info", icon: Clock },
 ];
@@ -108,7 +108,7 @@ export default function MobileBankingTab({ me, role, onRefresh, notify }: {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[380px_minmax(0,1fr)] xl:gap-8">
       {/* Bingkai ponsel simulasi */}
-      <div ref={phoneRef} className="mx-auto w-full max-w-[380px] scroll-mt-24 lg:sticky lg:top-24">
+      <div ref={phoneRef} className="mx-auto w-full max-w-[380px] scroll-mt-6 lg:sticky lg:top-6">
         <div className="rounded-[34px] border border-line bg-surface p-2.5 shadow-card-lg">
           <div className="flex min-h-[640px] flex-col overflow-hidden rounded-[26px] border border-line-subtle bg-surface">
             {heldTx ? (

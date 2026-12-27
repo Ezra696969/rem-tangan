@@ -3,11 +3,13 @@
 /*
  * Token desain dari OpenDesigner (opendesigner/build/css/tokens.css).
  * Arah: Biru Fintech Modern (terinspirasi referensi, beda hex) + Light/Dark Mode.
+ * Latar halaman (--page) dan gradasi atas (--wash) ditetapkan tim, bukan dari OpenDesigner.
  * Kuning rem (#f5a80c) DIKUNCI hanya untuk satu arti: transaksi sedang ditahan (HELD) / tuas rem.
  */
 :root {
   color-scheme: light;
-  --page: #f1f4fb;
+  --page: #ffffff;
+  --wash: linear-gradient(100deg, #d9f5b8, #a9ecd0 35%, #a8e2fb 68%, #bfd0ff);
   --surface: #ffffff;
   --surface-tint: #f8faff;
   --raised: #e7ecf5;
@@ -66,6 +68,7 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --page: #111318;
+  --wash: linear-gradient(100deg, #26351a, #17382c 35%, #143445 68%, #1f2a50);
   --surface: #181b22;
   --surface-tint: #1d212b;
   --raised: #222631;
@@ -173,7 +176,7 @@
 }
 
 @layer base {
-  html { background: var(--page); scroll-padding-block-start: 84px; }
+  html { background: var(--page); scroll-padding-block-start: 24px; }
   body {
     background: var(--page);
     color: var(--ink);
@@ -201,6 +204,20 @@
 .shadow-card { box-shadow: var(--shadow-card); }
 .shadow-card-lg { box-shadow: var(--shadow-card-lg); }
 .shadow-ctrl { box-shadow: var(--shadow-control); }
+
+/* Gradasi di bagian atas area isi, memudar ke latar halaman. Jangan dipakai di teks, tombol, atau kartu. */
+.wash { position: relative; isolation: isolate; }
+.wash::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 330px;
+  background: var(--wash);
+  -webkit-mask: linear-gradient(#000 25%, transparent);
+  mask: linear-gradient(#000 25%, transparent);
+  pointer-events: none;
+}
 
 /* Dialog bawaan browser: fokus terkunci dan Escape sudah diurus */
 dialog { opacity: 1; transition: opacity 200ms var(--ease-out), transform 220ms var(--ease-out); }
