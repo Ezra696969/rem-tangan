@@ -1,19 +1,16 @@
 "use client";
 import { useState } from "react";
-import { Moon, RotateCcw, Sun } from "lucide-react";
-import type { Role } from "@/lib/types";
+import { LogOut, Moon, RotateCcw, Sun } from "lucide-react";
+import type { User } from "@/lib/types";
+import { roleLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Button, Modal, Segmented } from "./ui";
+import { Button, Modal } from "./ui";
 
-const ROLES: { value: Role; label: string }[] = [
-  { value: "END_USER", label: "Pengguna" }, { value: "REVIEWER", label: "Peninjau" }, { value: "ADMIN", label: "Admin" },
-];
-
-export default function Header({ title, subtitle, narrow, onShowGuide, role, onRole, onReset, resetting, theme, onToggleTheme, headingRef }: {
+export default function Header({ title, subtitle, narrow, onShowGuide, user, onLogout, onReset, resetting, theme, onToggleTheme, headingRef }: {
   title: string; subtitle?: string; narrow: boolean;
   /** Hanya terisi kalau layarnya punya panduan dan panduannya sedang tertutup. */
   onShowGuide?: () => void;
-  role: Role; onRole: (r: Role) => void;
+  user: User; onLogout: () => void;
   onReset: () => Promise<void>; resetting: boolean;
   theme: "light" | "dark"; onToggleTheme: () => void;
   headingRef: React.Ref<HTMLHeadingElement>;
@@ -30,8 +27,9 @@ export default function Header({ title, subtitle, narrow, onShowGuide, role, onR
           {onShowGuide && <Button id="cara-kerja" variant="link" onClick={onShowGuide} className="text-ink">Cara kerja</Button>}
         </div>
         <div className="flex w-full items-center gap-2 sm:w-auto sm:flex-none sm:gap-2.5">
-          <span className="hidden text-[12px] font-medium text-ink-2 xl:inline" aria-hidden="true">Lihat sebagai</span>
-          <Segmented<Role> label="Lihat sebagai" value={role} onChange={onRole} options={ROLES} className="min-w-0 flex-1 flex-nowrap" />
+          <p className="me-1 min-w-0 flex-1 text-[13px] leading-[1.35] text-ink-2 sm:text-end">
+            <span className="block truncate font-semibold text-ink">{user.name}</span>{roleLabel(user.role)}
+          </p>
           <button
             type="button"
             onClick={onToggleTheme}
@@ -44,11 +42,14 @@ export default function Header({ title, subtitle, narrow, onShowGuide, role, onR
           <Button variant="secondary" onClick={() => setConfirming(true)} disabled={resetting} aria-label="Reset demo" className="px-3">
             <RotateCcw className="h-4 w-4" /><span className="hidden sm:inline">Reset demo</span>
           </Button>
+          <Button variant="secondary" onClick={onLogout} aria-label="Keluar" className="px-3">
+            <LogOut className="h-4 w-4" /><span className="hidden sm:inline">Keluar</span>
+          </Button>
         </div>
       </div>
       {confirming && (
         <Modal title="Reset demo?" onClose={() => setConfirming(false)}>
-          <p className="text-[13.5px] text-ink-2">Semua transfer, keputusan peninjau, dan usulan AI yang dibuat selama demo akan hilang. Saldo kembali ke Rp 5.000.000.</p>
+          <p className="text-[13.5px] text-ink-2">Semua transfer, keputusan peninjau, dan usulan AI yang dibuat selama demo akan hilang. Saldo semua akun kembali ke awal.</p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Button variant="dangerSolid" disabled={resetting} onClick={async () => { await onReset(); setConfirming(false); }}>{resetting ? "Mereset…" : "Reset demo"}</Button>
             <Button onClick={() => setConfirming(false)}>Batal</Button>

@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AgentTarget, CaseTarget, EvidenceRecord, EvidenceStatus, ReviewItem, Role, Transaction } from "@/lib/types";
+import type { AgentTarget, CaseTarget, EvidenceRecord, EvidenceStatus, ReviewItem } from "@/lib/types";
 import { api, ApiError } from "@/lib/api";
 import { depositPages, destinationName, formatDate, formatIDR, holdLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -84,7 +84,7 @@ function DecisionForm({ action, name, isDispute, onSave, onCancel }: {
   );
 }
 
-function EditDialog({ evidence, name, role, onClose, onDone, notify }: { evidence: EvidenceRecord; name: string; role: Role; onClose: () => void; onDone: () => Promise<void>; notify: Notify }) {
+function EditDialog({ evidence, name, onClose, onDone, notify }: { evidence: EvidenceRecord; name: string; onClose: () => void; onDone: () => Promise<void>; notify: Notify }) {
   const [status, setStatus] = useState<EvidenceStatus>(evidence.status);
   const [summary, setSummary] = useState(evidence.extracted_summary ?? "");
   const [expires, setExpires] = useState(toLocalInput(evidence.expires_at));
@@ -97,7 +97,7 @@ function EditDialog({ evidence, name, role, onClose, onDone, notify }: { evidenc
     if (reason.trim().length < 3) { setError("Tulis alasan koreksi, minimal 3 huruf."); (e.currentTarget as HTMLFormElement).querySelector<HTMLElement>('[name="alasan"]')?.focus(); return; }
     setBusy(true);
     try {
-      await api.patchEvidence(evidence.id, { status, extracted_summary: summary || null, expires_at: expires ? new Date(expires).toISOString() : null, reason: reason.trim() }, role);
+      await api.patchEvidence(evidence.id, { status, extracted_summary: summary || null, expires_at: expires ? new Date(expires).toISOString() : null, reason: reason.trim() });
       notify("Koreksi tersimpan."); onClose(); await onDone();
     } catch (err) { notify(message(err, "Koreksi gagal disimpan. Coba lagi."), false); setBusy(false); }
   }
@@ -148,11 +148,11 @@ function decidedRows({ reviews, evidence }: Data): Decided[] {
   return rows;
 }
 
-export default function ReviewerConsoleTab({ role, transactions, target, rechecking, onRechecking, onSwitchRole, onChanged, notify, refreshKey }: {
-  role: Role; transactions: Transaction[]; target: CaseTarget | null;
+export default function ReviewerConsoleTab({ target, rechecking, onRechecking, onChanged, notify, refreshKey }: {
+  target: CaseTarget | null;
   /** Disimpan di halaman, supaya cek ulang yang berjalan tetap terlihat setelah pindah layar. */
   rechecking: string | null; onRechecking: (id: string | null) => void;
-  onSwitchRole: (r: Role) => void; onChanged: () => Promise<void>; notify: Notify; refreshKey: number;
+  onChanged: () => Promise<void>; notify: Notify; refreshKey: number;
 }) {
   const [data, setData] = useState<Data | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -169,7 +169,7 @@ export default function ReviewerConsoleTab({ role, transactions, target, recheck
 
   const load = useCallback(async () => {
     try {
-      const [r, e, s] = await Promise.all([api.getReviews({}, role), api.getEvidence({}, role), api.getSyntheticSources(role)]);
+      const [r, e, s] = await Promise.all([api.getReviews({}), api.getEvidence({}), api.getSyntheticSources()]);
       // Kasus yang dituju ternyata sudah diputuskan: buka di tab sebelahnya.
       const wanted = pendingTarget.current;
       pendingTarget.current = null;
@@ -177,10 +177,9 @@ export default function ReviewerConsoleTab({ role, transactions, target, recheck
       setData({ reviews: r.items, evidence: e.items, targets: s.targets });
       setLoadError(false);
     } catch { setLoadError(true); }
-  }, [role]);
+  }, []);
   useEffect(() => { load(); }, [load, refreshKey]);
 
-  const canDecide = role !== "END_USER";
   const open = data?.reviews.filter(r => r.status === "OPEN") ?? [];
   const decided = data ? decidedRows(data) : [];
   const current = open.find(r => r.id === selected) ?? open[0];
@@ -206,7 +205,7 @@ export default function ReviewerConsoleTab({ role, transactions, target, recheck
     if (action === "REQUEST_RECHECK") {
       setAction(null); onRechecking(review.id); focusHeading();
       try {
-        const res = await api.resolveReview(review.id, { action, reviewer_notes: note, expires_days: days }, role);
+        const res = await api.resolveReview(review.id, { action, reviewer_notes: note, expires_days: days });
         const next = res.agent_recheck?.review_item?.id;
         if (next) setSelected(cur => (cur === null || cur === review.id ? next : cur));
         notify(`Cek ulang ${name} selesai.${res.agent_recheck?.fallback_reason ? " AI tidak dipakai kali ini, jadi hasilnya lebih mudah keliru." : ""}${res.agent_recheck?.proposals.length ? "" : " Tidak ada bukti baru."}`);
@@ -216,8 +215,8 @@ export default function ReviewerConsoleTab({ role, transactions, target, recheck
     }
     const strong = action === "APPROVE_STRONG";
     try {
-      const res = await api.resolveReview(review.id, { action, reviewer_notes: note, expires_days: days }, role);
-      const disputed = res.review.reason_type === "USER_DISPUTE" && transactions.find(t => t.id === review.transaction_id)?.status === "UNDER_REVIEW";
+      const res = await api.resolveReview(review.id, { action, reviewer_notes: note, expires_days: days });
+      const disputed = res.review.reason_type === "USER_DISPUTE" && review.transaction?.status === "UNDER_REVIEW";
       notify(disputed
         ? strong ? "Tersimpan. Transfer yang ditinjau kembali ditahan." : "Tersimpan. Pengguna sekarang bisa melanjutkan transfernya."
         : strong ? `Tersimpan. Transfer berikutnya ke ${name} akan ditahan dulu.` : `Tersimpan. Transfer ke ${name} tidak ditahan.`);
@@ -229,7 +228,7 @@ export default function ReviewerConsoleTab({ role, transactions, target, recheck
   async function remove() {
     if (!deleting) return;
     setBusy(true);
-    try { await api.deleteEvidence(deleting.id, role); notify("Bukti dihapus."); setDeleting(null); await load(); decidedTabRef.current?.focus(); await onChanged(); }
+    try { await api.deleteEvidence(deleting.id); notify("Bukti dihapus."); setDeleting(null); await load(); decidedTabRef.current?.focus(); await onChanged(); }
     catch (e) { notify(message(e, "Bukti gagal dihapus. Coba lagi."), false); }
     finally { setBusy(false); }
   }
@@ -238,13 +237,6 @@ export default function ReviewerConsoleTab({ role, transactions, target, recheck
 
   return (
     <div className="text-[15px] leading-[1.5]">
-      {!canDecide && (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
-          <p className="text-ink">Kamu cuma bisa melihat. Yang memutuskan peninjau.</p>
-          <Button variant="link" className="text-[15px] text-ink" onClick={() => onSwitchRole("REVIEWER")}>Lihat sebagai peninjau</Button>
-        </div>
-      )}
-
       <div role="group" aria-label="Saring kasus" className="mb-5 flex gap-6 border-b border-ink/15">
         <button type="button" aria-pressed={!showDecided} className={tabCls(!showDecided)} onClick={() => { setShowDecided(false); setAction(null); }}>Menunggu{data && ` (${open.length})`}</button>
         <button ref={decidedTabRef} type="button" aria-pressed={showDecided} className={tabCls(showDecided)} onClick={() => { setShowDecided(true); setAction(null); }}>Sudah diputuskan{data && ` (${decided.length})`}</button>
@@ -268,7 +260,7 @@ export default function ReviewerConsoleTab({ role, transactions, target, recheck
                         <p className="max-w-[62ch] break-words text-ink">{d.why}</p>
                         {d.extra && <p className="mt-1.5 max-w-[62ch] break-words text-ink-2">Catatan bukti: {d.extra}</p>}
                         <p className="mt-1.5 text-[13.5px] text-ink-2">{d.account}{d.decidedAt && `, diputuskan ${formatDate(d.decidedAt)}`}</p>
-                        {canDecide && d.evidence && (
+                        {d.evidence && (
                           <div className="mt-1 flex gap-5">
                             <Button variant="link" className="text-[15px]" aria-label={`Koreksi ${name}`} onClick={() => setEditing(d.evidence!)}>Koreksi</Button>
                             <Button variant="link" className="text-[15px] text-bad" aria-label={`Hapus ${name}`} onClick={() => setDeleting(d.evidence!)}>Hapus</Button>
@@ -303,9 +295,8 @@ export default function ReviewerConsoleTab({ role, transactions, target, recheck
               );
             })}
           </ul>
-          <CaseDetail key={current.id} review={current} name={nameOf(current.account_number, current.proposal)} transaction={transactions.find(t => t.id === current.transaction_id)} headingRef={headingRef}>
+          <CaseDetail key={current.id} review={current} name={nameOf(current.account_number, current.proposal)} headingRef={headingRef}>
             {rechecking === current.id ? <p role="status" className="mt-[22px] font-semibold text-ink">AI sedang menyelidiki…</p>
-              : !canDecide ? null
               : action ? <DecisionForm key={action} action={action} name={nameOf(current.account_number, current.proposal)} isDispute={current.reason_type === "USER_DISPUTE"} onSave={(note, days) => decide(current, note, days)} onCancel={closeForm} />
               : (
                 <div ref={actionsRef} className="mt-[22px] flex flex-wrap items-center gap-x-5 gap-y-3">
@@ -318,7 +309,7 @@ export default function ReviewerConsoleTab({ role, transactions, target, recheck
         </div>
       )}
 
-      {editing && <EditDialog evidence={editing} name={nameOf(editing.account_number)} role={role} notify={notify} onClose={() => setEditing(null)} onDone={async () => { await load(); await onChanged(); }} />}
+      {editing && <EditDialog evidence={editing} name={nameOf(editing.account_number)} notify={notify} onClose={() => setEditing(null)} onDone={async () => { await load(); await onChanged(); }} />}
       {deleting && (
         <Modal title={`Hapus bukti ${nameOf(deleting.account_number)}?`} sub={deleting.account_number} onClose={() => setDeleting(null)}>
           <p className="text-[13.5px] text-ink-2">Transfer ke tujuan ini tidak akan ditahan lagi. Buktinya tidak bisa dikembalikan. Catatan penghapusannya tetap ada di audit log.</p>
@@ -333,7 +324,7 @@ export default function ReviewerConsoleTab({ role, transactions, target, recheck
 }
 
 /** Akibat keputusan untuk transfer yang sedang ditinjau. */
-function DisputeNote({ transaction }: { transaction?: Transaction }) {
+function DisputeNote({ transaction }: { transaction: ReviewItem["transaction"] }) {
   if (!transaction || transaction.status !== "UNDER_REVIEW") return <Note className="mt-4 text-[14px]">Pengguna minta ini ditinjau, tapi transfernya sudah tidak menunggu. Keputusanmu berlaku untuk transfer berikutnya.</Note>;
   return (
     <Note tone="hold" className="mt-4 [&>div]:text-[14px]">
@@ -346,8 +337,8 @@ function DisputeNote({ transaction }: { transaction?: Transaction }) {
   );
 }
 
-function CaseDetail({ review, name, transaction, headingRef, children }: {
-  review: ReviewItem; name: string; transaction?: Transaction; headingRef: React.Ref<HTMLHeadingElement>; children: React.ReactNode;
+function CaseDetail({ review, name, headingRef, children }: {
+  review: ReviewItem; name: string; headingRef: React.Ref<HTMLHeadingElement>; children: React.ReactNode;
 }) {
   const { proposal } = review;
   const recheck = review.reviewer_notes?.match(/\(Cek ulang AI: ([\s\S]*)\)$/)?.[1];
@@ -361,7 +352,7 @@ function CaseDetail({ review, name, transaction, headingRef, children }: {
         <p className="mt-2 max-w-[62ch] break-words text-ink">{review.evidence_record?.extracted_summary ?? "AI belum menyelidiki tujuan ini. Pilih Cek ulang."}</p>
       )}
       {showRecheck && <p className="mt-2 max-w-[62ch] break-words text-[13.5px] text-ink-2">Hasil cek ulang: {recheck}</p>}
-      {review.reason_type === "USER_DISPUTE" && <DisputeNote transaction={transaction} />}
+      {review.reason_type === "USER_DISPUTE" && <DisputeNote transaction={review.transaction} />}
       {children}
     </Panel>
   );

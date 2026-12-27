@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import { ArrowUpRight, Check, Clock, Eye, EyeOff, HelpCircle, QrCode, ShieldAlert, ShieldCheck, ShieldOff } from "lucide-react";
-import type { EvidenceRecord, MeAccount, Role, Transaction } from "@/lib/types";
+import type { EvidenceRecord, MeAccount, Transaction } from "@/lib/types";
 import { api, newIdempotencyKey, ApiError } from "@/lib/api";
 import { engineLabel, formatDateTime, formatDelay, formatIDR, reviewNews, txState, type Tone } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -13,15 +13,15 @@ import { AmountField, BreakdownBar, Button, EmptyState, Field, IconTile, Panel, 
 
 const SCENARIOS: { acct: string; label: string; result: string; tone: Tone; icon: typeof ShieldCheck }[] = [
   { acct: "8801-0001", label: "Tidak ada bukti", result: "Langsung terkirim", tone: "neutral", icon: ShieldCheck },
-  { acct: "8801-0002", label: "Bukti belum pasti", result: "Terkirim, masuk Perlu diputuskan", tone: "wait", icon: HelpCircle },
+  { acct: "8801-0002", label: "Bukti belum pasti", result: "Terkirim, lalu diperiksa peninjau", tone: "wait", icon: HelpCircle },
   { acct: "8801-0003", label: "Bukti kuat", result: "Ditahan sebentar (HELD)", tone: "hold", icon: ShieldAlert },
   { acct: "8801-0004", label: "Bukti kedaluwarsa", result: "Terkirim, saran cek ulang", tone: "info", icon: Clock },
 ];
 const BANKS = ["Bank Nusantara Simulasi", "Bank Cakrawala Simulasi", "Bank Sinar Simulasi", "DompetKita Simulasi", "SakuPay Simulasi"];
 const HISTORY_PREVIEW = 6;
 
-export default function MobileBankingTab({ me, role, onRefresh, notify }: {
-  me: MeAccount | null; role: Role; onRefresh: () => Promise<void>; notify: (m: string, ok?: boolean) => void;
+export default function MobileBankingTab({ me, onRefresh, notify }: {
+  me: MeAccount | null; onRefresh: () => Promise<void>; notify: (m: string, ok?: boolean) => void;
 }) {
   const [mode, setMode] = useState<"transfer" | "qris">("transfer");
   const [bank, setBank] = useState(BANKS[0]);
@@ -72,7 +72,7 @@ export default function MobileBankingTab({ me, role, onRefresh, notify }: {
     if (attempt.current?.content !== content) attempt.current = { content, key: newIdempotencyKey() };
     setSending(true);
     try {
-      const res = await api.createTransfer({ target_bank_name: bank, target_account_number: target, amount: value, note: note || null, idempotency_key: attempt.current.key }, role);
+      const res = await api.createTransfer({ target_bank_name: bank, target_account_number: target, amount: value, note: note || null, idempotency_key: attempt.current.key });
       attempt.current = null;
       await onRefresh();
       if (res.transaction.status === "HELD") setOpen({ id: res.transaction.id, evidence: res.matched_evidence });
@@ -83,7 +83,7 @@ export default function MobileBankingTab({ me, role, onRefresh, notify }: {
 
   async function openHeld(tx: Transaction) {
     let evidence: EvidenceRecord | null = null;
-    try { evidence = (await api.getEvidence({ account_number: tx.target_account_number }, role)).items.find(ev => ev.id === tx.matched_evidence_id) ?? null; } catch { /* layar tetap berguna tanpa ringkasan bukti */ }
+    try { evidence = (await api.getEvidence({ account_number: tx.target_account_number })).items.find(ev => ev.id === tx.matched_evidence_id) ?? null; } catch { /* layar tetap berguna tanpa ringkasan bukti */ }
     setOpen({ id: tx.id, evidence });
   }
 
@@ -95,10 +95,10 @@ export default function MobileBankingTab({ me, role, onRefresh, notify }: {
     catch (e) { notify(e instanceof ApiError ? e.message : "Gagal diproses. Coba lagi.", false); }
     finally { await onRefresh(); busy.current = false; setActing(false); }
   }
-  const cancel = (id: string) => act(() => api.cancelTransfer(id, role), "Dibatalkan. Saldomu tidak berkurang.");
-  const resume = (id: string) => act(() => api.resumeTransfer(id, role), "Uang sudah terkirim sesuai keputusanmu.");
-  const askReview = (id: string) => act(() => api.requestReview(id, "Pengguna merasa penahanan ini keliru dan meminta peninjauan.", role), "Permintaan peninjauan terkirim. Uangmu tetap belum berpindah.");
-  const refill = () => act(() => api.resetBalance(false, role), "Saldo demo kembali ke Rp 5.000.000.");
+  const cancel = (id: string) => act(() => api.cancelTransfer(id), "Dibatalkan. Saldomu tidak berkurang.");
+  const resume = (id: string) => act(() => api.resumeTransfer(id), "Uang sudah terkirim sesuai keputusanmu.");
+  const askReview = (id: string) => act(() => api.requestReview(id, "Pengguna merasa penahanan ini keliru dan meminta peninjauan."), "Permintaan peninjauan terkirim. Uangmu tetap belum berpindah.");
+  const refill = () => act(() => api.resetBalance(false), "Saldo demo kembali ke awal.");
 
   function pickScenario(target: string) {
     setMode("transfer"); setAcct(target); setErrors({}); setOpen(null);
@@ -142,7 +142,7 @@ export default function MobileBankingTab({ me, role, onRefresh, notify }: {
                 <div className="bg-surface px-5 pt-5">
                   <Segmented label="Cara mengirim uang" value={mode} onChange={m => { setMode(m); setErrors({}); }} className="flex" options={[{ value: "transfer", label: "Transfer" }, { value: "qris", label: "Bayar QRIS" }]} />
                 </div>
-                {mode === "qris" ? <QrisPay role={role} sending={sending} disabled={!me} error={errors.form} onEdit={() => setErrors({})} onPay={(id, value, text) => send("QRIS", id, value, text)} /> : (
+                {mode === "qris" ? <QrisPay sending={sending} disabled={!me} error={errors.form} onEdit={() => setErrors({})} onPay={(id, value, text) => send("QRIS", id, value, text)} /> : (
                 <form onSubmit={submitTransfer} noValidate className="flex flex-1 flex-col gap-4 bg-surface px-5 pb-5 pt-4">
                   <Field label="Bank atau e-wallet">
                     {f => <select {...f} name="bank" className={inputCls} value={bank} onChange={e => setBank(e.target.value)}>{BANKS.map(b => <option key={b}>{b}</option>)}</select>}
@@ -260,7 +260,7 @@ export default function MobileBankingTab({ me, role, onRefresh, notify }: {
           </Panel>
         )}
 
-        <ProtectionPanel protection={protection} role={role} onSaved={onRefresh} notify={notify} />
+        <ProtectionPanel protection={protection} onSaved={onRefresh} notify={notify} />
 
         <Panel>
           <PanelHeader title="Riwayat" sub={txs.length > 0 ? "Ringkasan status dan daftar transaksi demo" : undefined} />

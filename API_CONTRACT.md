@@ -2,14 +2,24 @@
 
 Base URL: `NEXT_PUBLIC_API_BASE_URL` (default `http://localhost:8000`)
 
-## Role Simulation Header (MVP Demo Governance)
-To demonstrate User vs Reviewer role separation cleanly without blocking judges behind a login wall:
-- Optional header: `X-Demo-Role: END_USER | REVIEWER | ADMIN` (default `END_USER`).
-- Reviewer/governance write endpoints (`PATCH /api/evidence/{id}`, `DELETE /api/evidence/{id}`, `POST /api/reviews/{id}/resolve`) accept `REVIEWER` or `ADMIN` (return HTTP `403` if `X-Demo-Role: END_USER`).
-- All read endpoints (`GET`) are accessible for transparent judging/demo.
+## Login & Roles
+Every endpoint except `GET /api/health`, `GET /api/auth/demo-accounts`, and `POST /api/auth/login` needs `Authorization: Bearer <token>`. The role comes from the logged-in user in the database, never from the request.
+- `401`: no token, unknown token, or expired session (12 hours).
+- `403`: logged in, but the role may not do this.
+- **Customer** (`END_USER`): `/api/me/*`, `/api/transfers*`, own balance reset, and evidence about their own transfers.
+- **Admin** (`ADMIN` or `REVIEWER`): `/api/agent/evaluate`, `/api/evidence*`, `/api/reviews*`, `/api/audit-logs`.
+
+### `GET /api/auth/demo-accounts`
+Fictional accounts for the login page: `[{ "name", "email", "password", "role", "note" }]`. Source: `backend/app/demo_users.py`.
+
+### `POST /api/auth/login`
+Body: `{ "email": "str", "password": "str" }` -> `{ "token": "str", "user": { "id", "name", "email", "role" } }`. Wrong email and wrong password give the same `401`.
+
+### `POST /api/auth/logout`
+Ends the current session. Returns `204`.
 
 ## Demo Accounts & Synthetic Targets
-- Sender account (fictional): `1001-9900-01` (`Budi Santoso`, Bank Nusantara Simulasi, initial balance `5000000` IDR)
+- Sender accounts (fictional): `1001-9900-01` (`Budi Santoso`, `5000000` IDR, protection on) and `1001-9900-02` (`Rani Puspita`, `2750000` IDR, protection off)
 - Demo target accounts (exact from PRD Section 8):
   1. `8801-0001` — **NORMAL** (no evidence record; transfer completes immediately with note *"bukan jaminan keamanan"*)
   2. `8801-0002` — **BELUM PASTI** (`UNCERTAIN`; incomplete/conflicting docs -> NOT auto-held, goes to `review_queue`)
@@ -52,7 +62,7 @@ Body: `{ "is_enabled": bool, "delay_seconds": int, "consent_accepted": bool }`
 Returns updated `protection` object. Writes `audit_logs` (`USER`).
 
 ### 4. `POST /api/demo/reset-balance`
-Resets demo sender balance to `5000000` (and optional `?reset_all=true` re-seeds all 4 demo accounts/evidences/clears extra txns). Returns `{ "account": Account, "message": "str" }`.
+Customer only: resets own balance. With `?reset_all=true` (customer or admin) all demo data goes back to the start. Returns `{ "account": Account|null, "message": "str" }` (`null` for an admin).
 
 ### 5. `POST /api/transfers`
 Headers: optional `Idempotency-Key`
@@ -128,17 +138,17 @@ Returns:
 ### 10. `GET /api/evidence`
 Query: optional `status`, `account_number`. Returns `{ "items": EvidenceRecord[] }`.
 
-### 11. `PATCH /api/evidence/{id}` (requires `X-Demo-Role: REVIEWER` or `ADMIN`)
+### 11. `PATCH /api/evidence/{id}` (admin)
 Body: `{ "status": "EvidenceStatus|null", "extracted_summary": "str|null", "expires_at": "iso|null", "reason": "str (min 3)" }`
 Returns `{ "item": EvidenceRecord }`.
 
-### 12. `DELETE /api/evidence/{id}` (requires `X-Demo-Role: REVIEWER` or `ADMIN`)
+### 12. `DELETE /api/evidence/{id}` (admin)
 Query or header reason optional. Deletes evidence record & logs deletion in `audit_logs`. Returns `{ "ok": true, "deleted_id": "str" }`.
 
 ### 13. `GET /api/reviews`
 Query: optional `status` (`OPEN` | `APPROVED` | `REJECTED` | `RECHECK_REQUESTED`). Returns `{ "items": ReviewItem[] }` (each enriched with `evidence_record` if linked, and `proposal`: the latest `AgentProposal` for it, or `null`).
 
-### 14. `POST /api/reviews/{id}/resolve` (requires `X-Demo-Role: REVIEWER` or `ADMIN`)
+### 14. `POST /api/reviews/{id}/resolve` (admin)
 Body: `{ "action": "APPROVE_STRONG|REJECT|REQUEST_RECHECK", "reviewer_notes": "str", "expires_days": int (default 30) }`
 Returns `{ "review": ReviewItem, "evidence_record": EvidenceRecord|null, "agent_recheck": AgentEvaluateResponse|null }`.
 

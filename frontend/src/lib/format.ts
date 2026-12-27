@@ -1,4 +1,4 @@
-import type { AgentProposal, AgentTarget, EvidenceRecord, Transaction } from "./types";
+import type { AgentProposal, AgentTarget, EvidenceRecord, Role, Transaction } from "./types";
 
 export function formatIDR(n: number) {
   return new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n);
@@ -86,4 +86,5 @@ export function depositPages(p: AgentProposal): number {
 export const destinationName = (destination: string, targets: AgentTarget[], proposal?: AgentProposal | null) =>
   targets.find(t => t.destination === destination)?.name ?? proposal?.holder_name ?? destination;
 export const destinationLabel: Record<string, string> = { BANK_ACCOUNT: "Rekening bank", QRIS_MERCHANT: "Merchant QRIS" };
+export const roleLabel = (role: Role) => (role === "END_USER" ? "Pengguna" : "Admin peninjau");
 export const actorLabel: Record<string, string> = { USER: "Pengguna", AI_AGENT: "AI", ENGINE: "Sistem transfer", REVIEWER: "Peninjau" };

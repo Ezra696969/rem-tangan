@@ -22,7 +22,7 @@
 - **Jawaban AI dicek kode** — kutipan harus ada persis di halaman yang sudah dibaca, dan penilaian "diduga penampung deposit" butuh minimal dua halaman berbeda berumur paling lama 180 hari. Kalau kurang, sistem menurunkannya menjadi "belum jelas".
 - **Manusia yang memutuskan** — AI hanya mengusulkan. Transfer baru ditahan setelah peninjau menyetujui, dan AI tidak bisa mengubah keputusan peninjau.
 - **Kegagalan AI terlihat** — kalau Gemini bermasalah, layar menampilkan alasannya dan menandai bahwa hasilnya dibuat mode cadangan (aturan kata kunci).
-- **Console Peninjau Manusia (HITL) & Evidence CRUD** — antrean validasi (`AI_PROPOSAL`, `INCOMPLETE`, `CONFLICT`, `EXPIRED`, `USER_DISPUTE`) lengkap dengan alasan dan kutipan AI, dengan aksi *Tahan*, *Jangan tahan*, *Cek ulang*, *Koreksi*, dan *Hapus* (terlindungi pemisahan peran `END_USER` vs `REVIEWER` / `ADMIN`).
+- **Console Peninjau Manusia (HITL) & Evidence CRUD** — antrean validasi (`AI_PROPOSAL`, `INCOMPLETE`, `CONFLICT`, `EXPIRED`, `USER_DISPUTE`) lengkap dengan alasan dan kutipan AI, dengan aksi *Tahan*, *Jangan tahan*, *Cek ulang*, *Koreksi*, dan *Hapus* (hanya untuk akun admin peninjau, dicek di server).
 - **Audit Log & Agent Trace Viewer** — jejak *append-only* dapat difilter menurut aktor (`USER`, `AI_AGENT`, `ENGINE`, `REVIEWER`), nomor rekening, dan aksi.
 
 ---
@@ -93,7 +93,7 @@ Atau jalankan dengan Docker Compose:
 docker compose up --build
 ```
 
-Untuk Supabase PostgreSQL, cukup isi `DATABASE_URL`. Tabelnya dibuat otomatis saat backend menyala, atau dapat disiapkan lebih dulu dengan menjalankan [`docs/supabase-schema.sql`](docs/supabase-schema.sql) (sudah disinkronkan dengan seluruh 8 tabel pada `backend/app/db.py`: `users`, `accounts`, `protection_settings`, `evidence_records`, `transactions`, `review_queue`, `agent_proposals`, dan `audit_logs`).
+Untuk Supabase PostgreSQL, cukup isi `DATABASE_URL`. Tabelnya dibuat otomatis saat backend menyala, atau dapat disiapkan lebih dulu dengan menjalankan [`docs/supabase-schema.sql`](docs/supabase-schema.sql) (sudah disinkronkan dengan seluruh 10 tabel pada `backend/app/db.py`: `users`, `user_credentials`, `user_sessions`, `accounts`, `protection_settings`, `evidence_records`, `transactions`, `review_queue`, `agent_proposals`, dan `audit_logs`).
 
 ---
 
@@ -111,10 +111,10 @@ Untuk Supabase PostgreSQL, cukup isi `DATABASE_URL`. Tabelnya dibuat otomatis sa
 | 4 | `8801-0004` | **Bukti Kedaluwarsa** | Bukti lama perlu dicek ulang (`EXPIRED`). Engine **tidak menahan** transfer. |
 
 **Alur AI dari awal sampai akhir:**
-1. Di ponsel *Mobile banking*, pilih *Bayar QRIS*, lalu *Toko Berkah Jaya* (`ID-SIM-2001`). Isi nominal dan bayar. Pembayarannya berhasil, karena belum ada bukti.
-2. Ganti *Lihat sebagai* ke *Peninjau*, buka *Penyelidik AI*, pilih *Toko Berkah Jaya (ID-SIM-2001)*, lalu klik *Selidiki*. Usulan AI saja belum menahan apa pun.
+1. Masuk sebagai *Budi Santoso* (pengguna). Di ponsel *Mobile banking*, pilih *Bayar QRIS*, lalu *Toko Berkah Jaya* (`ID-SIM-2001`). Isi nominal dan bayar. Pembayarannya berhasil, karena belum ada bukti.
+2. Di tab browser lain, masuk sebagai *Arif Nugroho* (admin peninjau). Di *Penyelidik AI*, pilih *Toko Berkah Jaya (ID-SIM-2001)*, lalu klik *Selidiki*. Usulan AI saja belum menahan apa pun.
 3. Klik *Lihat bukti*. Kasusnya terbuka di *Perlu diputuskan*. Periksa kutipannya, klik *Tahan*, isi alasannya, lalu *Simpan*.
-4. Kembali ke *Pengguna* dan bayar lagi ke merchant yang sama. Kali ini pembayarannya `HELD`.
+4. Kembali ke tab Budi dan bayar lagi ke merchant yang sama. Kali ini pembayarannya `HELD`.
 
 **Kalau pengguna minta peninjauan:**
 
@@ -158,9 +158,17 @@ Jumlah soalnya kecil dan semuanya fiktif, jadi angka ini tidak menggambarkan aku
 
 ## 7. Demo Credentials
 
-**Tidak memerlukan login.** Seluruh fitur dapat langsung dicoba melalui antarmuka web:
-- Rekening pengirim fiktif: **`1001-9900-01` (Budi Santoso)** — saldo awal **`Rp 5.000.000`**.
-- **Pemisahan peran:** gunakan pilihan *Lihat sebagai* di kanan atas (`Pengguna` / `Peninjau` / `Admin`) yang mengirim header `X-Demo-Role` untuk menguji kontrol akses (aksi edit/hapus bukti & resolusi antrean diblokir `HTTP 403` pada peran `Pengguna`).
+Halaman masuk menampilkan tiga akun contoh. Klik salah satu untuk langsung masuk. Semua akunnya fiktif dan dibuat otomatis dari [`backend/app/demo_users.py`](backend/app/demo_users.py).
+
+| Akun | Peran | Email | Kata sandi | Yang bisa dibuka |
+| :--- | :--- | :--- | :--- | :--- |
+| Budi Santoso | Pengguna | `budi.santoso@example.test` | `budi-demo-2026` | *Mobile banking*. Saldo Rp 5.000.000, perlindungan menyala |
+| Rani Puspita | Pengguna | `rani.puspita@example.test` | `rani-demo-2026` | *Mobile banking*. Saldo Rp 2.750.000, perlindungan mati, sudah punya riwayat |
+| Arif Nugroho | Admin peninjau | `arif.nugroho@example.test` | `arif-demo-2026` | *Penyelidik AI*, *Perlu diputuskan*, dan *Audit log* |
+
+- **Dua akun berdampingan:** sesi disimpan per tab browser, jadi pengguna dan admin bisa dibuka bersamaan di dua tab.
+- **Batas aksesnya dijaga server:** pengguna mendapat `403` di jalur admin, admin tidak bisa memindahkan uang pengguna, dan pengguna tidak bisa menyentuh transfer orang lain.
+- **Kata sandi** disimpan sebagai hash scrypt, dan sesi habis setelah 12 jam.
 
 ---
 
@@ -170,7 +178,8 @@ Jumlah soalnya kecil dan semuanya fiktif, jadi angka ini tidak menggambarkan aku
 - Sumber bukti pada MVP adalah 100% dataset sintetis terkurasi.
 - Nomor yang sengaja ditulis aneh di halaman (huruf O sebagai nol, angka dieja) belum dikenali agen.
 - Ini jeda, bukan larangan. Pengguna tetap bisa mengirim setelah jeda atau mematikan perlindungan kapan saja.
-- Belum ada login, dan belum ada jalur keberatan untuk pemilik rekening atau merchant.
+- Login ini untuk demo: belum ada pendaftaran, reset kata sandi, atau pembatasan percobaan masuk.
+- Belum ada jalur keberatan untuk pemilik rekening atau merchant.
 - Kontrak API lengkap terdokumentasi di [`API_CONTRACT.md`](API_CONTRACT.md).
 
 ---

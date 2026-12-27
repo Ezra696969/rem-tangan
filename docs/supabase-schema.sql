@@ -1,7 +1,7 @@
 -- ============================================================================
 -- REM TANGAN — PostgreSQL / Supabase Schema (Synced with backend/app/db.py)
 -- Voluntary Digital Transaction Protection MVP (Tech League 2026)
--- 8 tabel · 100% data sintetis (tanpa rekening/data pribadi asli).
+-- 10 tabel · 100% data sintetis (tanpa rekening/data pribadi asli).
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS users (
@@ -12,6 +12,18 @@ CREATE TABLE IF NOT EXISTS users (
     CHECK (role IN ('END_USER', 'REVIEWER', 'ADMIN')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS user_credentials (
+  user_id VARCHAR(36) PRIMARY KEY REFERENCES users(id),
+  password_hash VARCHAR(255) NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS user_sessions (
+  token_hash VARCHAR(64) PRIMARY KEY,
+  user_id VARCHAR(36) NOT NULL REFERENCES users(id),
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS accounts (
@@ -116,6 +128,7 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_accounts_user ON accounts(user_id);
 CREATE INDEX IF NOT EXISTS idx_accounts_number ON accounts(account_number);
 CREATE INDEX IF NOT EXISTS idx_evidence_account ON evidence_records(account_number);

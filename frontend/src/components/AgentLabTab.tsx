@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TriangleAlert } from "lucide-react";
-import type { AgentEvaluateResponse, AgentTarget, CaseTarget, DestinationType, Role, ToolCall } from "@/lib/types";
+import type { AgentEvaluateResponse, AgentTarget, CaseTarget, DestinationType, ToolCall } from "@/lib/types";
 import { api, ApiError } from "@/lib/api";
 import { depositPages, destinationLabel, destinationName, holdLabel, isHolding } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -44,8 +44,8 @@ function describeResult(r: AgentEvaluateResponse, name: string): { head: string;
     : { head: `${name} belum jelas`, support: `Ada petunjuk, tapi belum cukup. ${state}`, button: "Lihat bukti", open };
 }
 
-export default function AgentLabTab({ role, visible, notify, onDone, onOpenCase }: {
-  role: Role; visible: boolean; notify: (m: string, ok?: boolean) => void; onDone: () => void; onOpenCase: (t: CaseTarget) => void;
+export default function AgentLabTab({ visible, notify, onDone, onOpenCase }: {
+  visible: boolean; notify: (m: string, ok?: boolean) => void; onDone: () => void; onOpenCase: (t: CaseTarget) => void;
 }) {
   const [targets, setTargets] = useState<AgentTarget[]>([]);
   const [loadError, setLoadError] = useState(false);
@@ -57,9 +57,9 @@ export default function AgentLabTab({ role, visible, notify, onDone, onOpenCase 
   away.current = !visible;
 
   const load = useCallback(async () => {
-    try { setTargets((await api.getSyntheticSources(role)).targets); setLoadError(false); }
+    try { setTargets((await api.getSyntheticSources()).targets); setLoadError(false); }
     catch { setLoadError(true); }
-  }, [role]);
+  }, []);
   useEffect(() => { load(); }, [load]);
 
   const name = destinationName(target, targets);
@@ -67,7 +67,7 @@ export default function AgentLabTab({ role, visible, notify, onDone, onOpenCase 
   async function run() {
     setRunning(true); setResult(null); setError(null);
     try {
-      setResult(await api.evaluateAgent({ account_number: target }, role));
+      setResult(await api.evaluateAgent({ account_number: target }));
       if (away.current) notify(`Penyelidikan ${name} selesai.`);
       onDone();
     } catch (e) {
