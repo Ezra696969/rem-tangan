@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   title: "REM TANGAN",
   description: "Jeda sukarela sebelum uang terkirim ke tujuan yang diduga menampung deposit judi online. Demo dengan data fiktif.",
 };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#f1f4fb" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#ffffff" };
 
 // Skrip kecil anti-flash untuk mengingat pilihan Light / Dark sebelum halaman digambar.
 const THEME_BOOT = `(function(){try{var t=localStorage.getItem('rt-theme');if(t==='dark'){document.documentElement.dataset.theme='dark';}}catch(e){}})();`;

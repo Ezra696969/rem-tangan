@@ -3,19 +3,18 @@ import { PanelLeftClose, PanelLeftOpen, Wallet, ClipboardCheck, FileSearch, Scro
 import type { Health } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { BrakeMark } from "./Brake";
-import { Status } from "./ui";
 
 export type TabId = "mobile" | "reviewer" | "agent" | "audit";
 export type Connection = "loading" | "ok" | "down";
 
 const ITEMS: { id: TabId; label: string; short: string; icon: LucideIcon }[] = [
   { id: "mobile", label: "Mobile banking", short: "Transfer", icon: Wallet },
-  { id: "agent", label: "AI Evidence Agent", short: "Agen AI", icon: FileSearch },
-  { id: "reviewer", label: "Antrean peninjauan", short: "Peninjauan", icon: ClipboardCheck },
+  { id: "agent", label: "Penyelidik AI", short: "Penyelidik AI", icon: FileSearch },
+  { id: "reviewer", label: "Perlu diputuskan", short: "Perlu diputuskan", icon: ClipboardCheck },
   { id: "audit", label: "Audit log", short: "Audit", icon: ScrollText },
 ];
 
-type NavProps = { tab: TabId; onTab: (t: TabId) => void; pendingCount: number };
+type NavProps = { tabs: TabId[]; tab: TabId; onTab: (t: TabId) => void; pendingCount: number };
 
 const navLabel = (id: TabId, label: string, count: number) => id === "reviewer" && count ? `${label}, ${count} menunggu keputusan` : undefined;
 
@@ -28,19 +27,19 @@ function PendingCount({ count, active, className }: { count: number; active?: bo
   );
 }
 
-/** Keadaan server dan AI. Dipakai di sidebar, dan di kaki halaman pada layar kecil. */
+/** Keadaan server dan AI: teks biasa, merah hanya kalau ada masalah. Pindah ke kaki halaman saat menunya ciut. */
 export function SystemStatus({ connection, health }: { connection: Connection; health: Health | null }) {
   const ai = health?.ai_mode !== "gemini" ? "AI mati, memakai mode cadangan" : health.ai_last_error ? "Gemini bermasalah" : "Gemini aktif";
   return (
-    <div className="space-y-1.5 rounded-xl border border-line-subtle bg-surface-tint p-3" aria-live="polite">
-      {connection === "ok" && <Status tone="ok" className="w-full">Server tersambung</Status>}
-      {connection === "down" && <Status tone="bad" className="w-full">Server terputus</Status>}
-      {health && <Status tone={ai === "Gemini aktif" ? "info" : "bad"} className="w-full">{ai}</Status>}
+    <div className="text-[13px] leading-5 text-ink-2" aria-live="polite">
+      {connection === "ok" && <p>Server tersambung</p>}
+      {connection === "down" && <p className="font-medium text-bad">Server terputus</p>}
+      {health && <p className={cn(ai !== "Gemini aktif" && "font-medium text-bad")}>{ai}</p>}
     </div>
   );
 }
 
-export default function Sidebar({ tab, onTab, pendingCount, collapsed, canExpand, onToggleCollapse, connection, health }: NavProps & {
+export default function Sidebar({ tabs, tab, onTab, pendingCount, collapsed, canExpand, onToggleCollapse, connection, health }: NavProps & {
   collapsed: boolean; canExpand: boolean; onToggleCollapse: () => void; connection: Connection; health: Health | null;
 }) {
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
@@ -49,10 +48,7 @@ export default function Sidebar({ tab, onTab, pendingCount, collapsed, canExpand
       <div className={cn("mb-5 flex items-center gap-2.5 py-1", collapsed ? "flex-col" : "ps-1.5")}>
         <BrakeMark className="h-9 w-9 flex-none shadow-ctrl rounded-[10px]" />
         {!collapsed && (
-          <div className="min-w-0 flex-1">
-            <span className="block whitespace-nowrap text-[14px] font-bold tracking-[-0.01em] text-ink">REM TANGAN</span>
-            <span className="block whitespace-nowrap text-[11px] font-medium text-ink-3">Demo Fintech Aman</span>
-          </div>
+          <span className="min-w-0 flex-1 whitespace-nowrap text-[15px] font-bold text-ink">REM TANGAN</span>
         )}
         {canExpand && (
           <button type="button" onClick={onToggleCollapse} aria-expanded={!collapsed} aria-label={collapsed ? "Lebarkan menu" : "Ciutkan menu"}
@@ -62,7 +58,7 @@ export default function Sidebar({ tab, onTab, pendingCount, collapsed, canExpand
         )}
       </div>
       <nav aria-label="Menu utama" className="flex flex-1 flex-col gap-1 overflow-y-auto">
-        {ITEMS.map(({ id, label, icon: Icon }) => {
+        {ITEMS.filter(i => tabs.includes(i.id)).map(({ id, label, icon: Icon }) => {
           const active = tab === id;
           return (
             <button key={id} type="button" onClick={() => onTab(id)} aria-current={active ? "page" : undefined} aria-label={navLabel(id, label, pendingCount)} title={collapsed ? label : undefined}
@@ -78,20 +74,21 @@ export default function Sidebar({ tab, onTab, pendingCount, collapsed, canExpand
           );
         })}
       </nav>
-      {!collapsed && <div className="pt-3"><SystemStatus connection={connection} health={health} /></div>}
+      {!collapsed && <div className="p-3"><SystemStatus connection={connection} health={health} /></div>}
     </aside>
   );
 }
 
 /** Menu bawah untuk layar kecil (gaya pil biru lembut seperti referensi). */
-export function BottomNav({ tab, onTab, pendingCount }: NavProps) {
+export function BottomNav({ tabs, tab, onTab, pendingCount }: NavProps) {
+  if (tabs.length < 2) return null;
   return (
-    <nav aria-label="Menu utama" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 gap-1 border-t border-line bg-surface/95 px-2 py-1.5 pb-[max(6px,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden">
-      {ITEMS.map(({ id, short, icon: Icon }) => {
+    <nav aria-label="Menu utama" className="fixed inset-x-0 bottom-0 z-30 flex gap-1 border-t border-line bg-surface/95 px-2 py-1.5 pb-[max(6px,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden">
+      {ITEMS.filter(i => tabs.includes(i.id)).map(({ id, short, icon: Icon }) => {
         const active = tab === id;
         return (
           <button key={id} type="button" onClick={() => onTab(id)} aria-current={active ? "page" : undefined} aria-label={navLabel(id, short, pendingCount)}
-            className={cn("relative flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl text-[11.5px] font-medium leading-4 text-ink-3 transition-colors", active && "bg-accent-soft font-semibold text-accent")}>
+            className={cn("relative flex min-h-12 flex-auto flex-col items-center justify-center gap-0.5 rounded-xl text-[11.5px] font-medium leading-4 text-ink-3 transition-colors", active && "bg-accent-soft font-semibold text-accent")}>
             <span className="relative"><Icon className="h-[18px] w-[18px]" />{id === "reviewer" && <PendingCount count={pendingCount} active={active} className="absolute -top-2 start-4" />}</span>
             {short}
           </button>

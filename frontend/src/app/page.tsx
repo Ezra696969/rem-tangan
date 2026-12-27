@@ -7,23 +7,71 @@ import MobileBankingTab from "@/components/MobileBankingTab";
 import ReviewerConsoleTab from "@/components/ReviewerConsoleTab";
 import AgentLabTab from "@/components/AgentLabTab";
 import AuditArchitectureTab from "@/components/AuditArchitectureTab";
+import Login from "@/components/Login";
+import Guide from "@/components/Guide";
 import { Button, Note } from "@/components/ui";
-import type { Health, MeAccount, Role } from "@/lib/types";
-import { api, ApiError } from "@/lib/api";
+import type { CaseTarget, Health, MeAccount, Session, User } from "@/lib/types";
+import { api, ApiError, setAuth } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-const TITLES: Record<TabId, { title: string; sub: string }> = {
+const TITLES: Record<TabId, { title: string; sub?: string }> = {
   mobile: { title: "Mobile banking", sub: "Transfer yang berhenti sebentar kalau tujuannya punya bukti kuat" },
-  reviewer: { title: "Antrean peninjauan", sub: "Manusia memutuskan, AI hanya mengusulkan" },
-  agent: { title: "AI Evidence Agent", sub: "Melacak rekening dan merchant di balik halaman judi" },
+  reviewer: { title: "Perlu diputuskan" },
+  agent: { title: "Cek tujuan uang" },
   audit: { title: "Audit log", sub: "Siapa melakukan apa, dan kapan" },
 };
+/** Langkah panduan yang ditebalkan di tiap layar. Layar lain tidak punya panduan. */
+const GUIDE_STEPS: Partial<Record<TabId, number[]>> = { agent: [0, 1], reviewer: [2] };
+/** Menu tiap akun. Batas sebenarnya dijaga server, ini hanya supaya layarnya tidak penuh menu yang ditolak. */
+const TABS: Record<"customer" | "admin", TabId[]> = { customer: ["mobile"], admin: ["agent", "reviewer", "audit"] };
+const SESSION_KEY = "rt-sesi";
 const SIDEBAR_KEY = "rem-tangan-sidebar";
+const GUIDE_KEY = "rt-panduan";
 
+function readSession(): Session | null {
+  try { return JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "null"); } catch { return null; }
+}
+
+/** Menentukan halaman masuk atau aplikasinya. Sesi disimpan per tab, jadi pengguna dan admin bisa dibuka berdampingan. */
 export default function Page() {
-  const [tab, setTab] = useState<TabId>("mobile");
-  const [role, setRoleState] = useState<Role>("END_USER");
+  const [session, setSession] = useState<Session | null | undefined>(undefined); // undefined: belum dibaca dari browser
+  const [expired, setExpired] = useState(false);
   const [theme, setTheme] = useState<"light" | "dark">("light");
+
+  const applySession = useCallback((next: Session | null) => {
+    setAuth(next?.token ?? null, () => { applySession(null); setExpired(true); });
+    try { if (next) sessionStorage.setItem(SESSION_KEY, JSON.stringify(next)); else sessionStorage.removeItem(SESSION_KEY); } catch { /* tetap jalan sampai halaman dimuat ulang */ }
+    setExpired(false);
+    setSession(next);
+    window.scrollTo(0, 0);
+  }, []);
+
+  useEffect(() => {
+    if (localStorage.getItem("rt-theme") === "dark") { setTheme("dark"); document.documentElement.dataset.theme = "dark"; }
+    applySession(readSession());
+  }, [applySession]);
+
+  const toggleTheme = useCallback(() => {
+    const next = theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("rt-theme", next); } catch { /* abaikan */ }
+    setTheme(next);
+  }, [theme]);
+
+  const logOut = useCallback(() => {
+    api.logout().catch(() => { /* sesi di server habis sendiri */ });
+    applySession(null);
+  }, [applySession]);
+
+  if (session === undefined) return null;
+  if (!session) return <Login expired={expired} theme={theme} onToggleTheme={toggleTheme} onLogin={applySession} />;
+  return <Workspace key={session.token} user={session.user} onLogout={logOut} theme={theme} onToggleTheme={toggleTheme} />;
+}
+
+function Workspace({ user, onLogout, theme, onToggleTheme }: { user: User; onLogout: () => void; theme: "light" | "dark"; onToggleTheme: () => void }) {
+  const isCustomer = user.role === "END_USER";
+  const tabs = TABS[isCustomer ? "customer" : "admin"];
+  const [tab, setTab] = useState<TabId>(tabs[0]);
   const [health, setHealth] = useState<Health | null>(null);
   const [connection, setConnection] = useState<Connection>("loading");
   const [me, setMe] = useState<MeAccount | null>(null);
@@ -32,6 +80,10 @@ export default function Page() {
   const [pendingCount, setPendingCount] = useState(0);
   const [collapsed, setCollapsed] = useState(false);
   const [narrow, setNarrow] = useState(false);
+  const [guideOpen, setGuideOpen] = useState<boolean | null>(null); // null: pilihan di browser belum dibaca
+  const [caseTarget, setCaseTarget] = useState<CaseTarget | null>(null);
+  const [rechecking, setRechecking] = useState<string | null>(null);
+  const [resetCount, setResetCount] = useState(0);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -42,39 +94,32 @@ export default function Page() {
     if (ok) toastTimer.current = setTimeout(() => setToast(null), 6000);
   }, []);
 
-  const setRole = useCallback((r: Role) => {
-    setRoleState(r);
-    try { localStorage.setItem("rt-role", r); } catch { /* abaikan */ }
+  const showGuide = useCallback((open: boolean) => {
+    setGuideOpen(open);
+    try { localStorage.setItem(GUIDE_KEY, open ? "buka" : "tutup"); } catch { /* abaikan */ }
+    // Tombol yang baru ditekan hilang, jadi fokusnya pindah ke pasangannya.
+    setTimeout(() => document.getElementById(open ? "tutup-panduan" : "cara-kerja")?.focus(), 0);
   }, []);
 
-  const toggleTheme = useCallback(() => {
-    setTheme(prev => {
-      const next = prev === "dark" ? "light" : "dark";
-      document.documentElement.dataset.theme = next;
-      try { localStorage.setItem("rt-theme", next); } catch { /* abaikan */ }
-      return next;
-    });
-  }, []);
-
-  const openTab = useCallback((t: TabId) => {
+  const openTab = useCallback((t: TabId, target: CaseTarget | null = null) => {
     setTab(t);
+    setCaseTarget(target);
     document.title = `${TITLES[t].title} | REM TANGAN`;
     window.scrollTo(0, 0);
     headingRef.current?.focus({ preventScroll: true });
   }, []);
 
   useEffect(() => {
-    const saved = localStorage.getItem("rt-role");
-    if (saved === "REVIEWER" || saved === "ADMIN") setRoleState(saved);
-    const savedTheme = localStorage.getItem("rt-theme");
-    if (savedTheme === "dark") { setTheme("dark"); document.documentElement.dataset.theme = "dark"; }
+    document.title = `${TITLES[tabs[0]].title} | REM TANGAN`;
+    headingRef.current?.focus({ preventScroll: true });
     if (localStorage.getItem(SIDEBAR_KEY) === "ciut") setCollapsed(true);
+    setGuideOpen(localStorage.getItem(GUIDE_KEY) !== "tutup");
     const mq = window.matchMedia("(max-width: 1099px)");
     const apply = () => setNarrow(mq.matches);
     apply();
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
-  }, []);
+  }, [tabs]);
 
   const toggleCollapse = useCallback(() => {
     setCollapsed(v => {
@@ -85,38 +130,46 @@ export default function Page() {
 
   const refresh = useCallback(async () => {
     try {
-      const [h, m] = await Promise.all([api.health(role), api.getMe(role)]);
+      const [h, m] = await Promise.all([api.health(), isCustomer ? api.getMe() : null]);
       setHealth(h); setMe(m); setConnection("ok");
     } catch {
       setConnection("down"); setHealth(null);
       return;
     }
-    try { setPendingCount((await api.getReviews({ status: "OPEN" }, role)).items.length); } catch { /* angka di menu boleh terlambat */ }
-  }, [role]);
+    if (isCustomer) return;
+    try { setPendingCount((await api.getReviews({ status: "OPEN" })).items.length); } catch { /* angka di menu boleh terlambat */ }
+  }, [isCustomer]);
 
   useEffect(() => { refresh(); }, [refresh]);
 
   const bump = useCallback(async () => { setRefreshKey(k => k + 1); await refresh(); }, [refresh]);
 
+  // Pengguna dan admin biasanya dibuka di dua tab, jadi datanya disegarkan saat tabnya dilihat lagi.
+  useEffect(() => {
+    window.addEventListener("focus", bump);
+    return () => window.removeEventListener("focus", bump);
+  }, [bump]);
+
   async function resetDemo() {
     setResetting(true);
-    try { await api.resetBalance(true, role); notify("Demo kembali ke awal."); await bump(); }
+    try { await api.resetBalance(true); notify("Demo kembali ke awal."); setResetCount(n => n + 1); await bump(); }
     catch (e) { notify(e instanceof ApiError ? e.message : "Reset demo gagal. Coba lagi.", false); }
     finally { setResetting(false); }
   }
 
   const sideCollapsed = collapsed || narrow;
-  const nav = { tab, onTab: openTab, pendingCount };
+  const nav = { tabs, tab, onTab: (t: TabId) => openTab(t), pendingCount };
+  const guideSteps = GUIDE_STEPS[tab];
 
   return (
     <div className="min-h-[100dvh] md:grid md:grid-cols-[var(--side)_minmax(0,1fr)]" style={{ "--side": sideCollapsed ? "68px" : "252px" } as React.CSSProperties}>
       <a href="#konten" className="sr-only z-50 rounded-xl bg-accent px-4 py-2 text-on-accent focus:not-sr-only focus:fixed focus:start-4 focus:top-4">Lewati ke isi halaman</a>
       <Sidebar {...nav} collapsed={sideCollapsed} canExpand={!narrow} onToggleCollapse={toggleCollapse} connection={connection} health={health} />
 
-      <div className="flex min-w-0 flex-col">
-        <Header title={TITLES[tab].title} subtitle={TITLES[tab].sub} role={role} onRole={setRole} onReset={resetDemo} resetting={resetting} theme={theme} onToggleTheme={toggleTheme} headingRef={headingRef} />
+      <div className="wash flex min-w-0 flex-col">
+        <Header title={TITLES[tab].title} subtitle={TITLES[tab].sub} narrow={!!guideSteps} onShowGuide={guideSteps && guideOpen === false ? () => showGuide(true) : undefined} user={user} onLogout={onLogout} onReset={resetDemo} resetting={resetting} theme={theme} onToggleTheme={onToggleTheme} headingRef={headingRef} />
 
-        <main id="konten" tabIndex={-1} className="mx-auto w-full max-w-[1360px] flex-1 px-4 pb-28 pt-6 outline-none sm:px-8 md:pb-12">
+        <main id="konten" tabIndex={-1} className={cn("mx-auto w-full flex-1 px-4 pb-28 pt-[22px] outline-none sm:px-8 md:pb-12", guideSteps ? "max-w-[1080px]" : "max-w-[1360px]")}>
           {connection === "down" && (
             <Note tone="bad" icon={<TriangleAlert className="h-[18px] w-[18px]" />} className="mb-6">
               <p className="font-semibold">Server belum tersambung</p>
@@ -125,14 +178,16 @@ export default function Page() {
             </Note>
           )}
 
-          {tab === "mobile" && <MobileBankingTab me={me} role={role} onRefresh={bump} notify={notify} />}
-          {tab === "reviewer" && <ReviewerConsoleTab role={role} onSwitchRole={setRole} onChanged={refresh} notify={notify} refreshKey={refreshKey} />}
+          {guideSteps && guideOpen && <Guide now={guideSteps} onClose={() => showGuide(false)} />}
+
+          {tab === "mobile" && <MobileBankingTab me={me} onRefresh={bump} notify={notify} />}
+          {tab === "reviewer" && <ReviewerConsoleTab target={caseTarget} rechecking={rechecking} onRechecking={setRechecking} onChanged={bump} notify={notify} refreshKey={refreshKey} />}
           {/* Tetap terpasang, supaya penyelidikan yang sedang berjalan tidak hilang saat pindah layar. */}
-          <div hidden={tab !== "agent"}><AgentLabTab role={role} notify={notify} onDone={bump} onOpenReviews={() => openTab("reviewer")} /></div>
-          {tab === "audit" && <AuditArchitectureTab role={role} notify={notify} refreshKey={refreshKey} />}
+          {!isCustomer && <div hidden={tab !== "agent"}><AgentLabTab key={resetCount} visible={tab === "agent"} notify={notify} onDone={bump} onOpenCase={t => openTab("reviewer", t)} /></div>}
+          {tab === "audit" && <AuditArchitectureTab notify={notify} refreshKey={refreshKey} />}
 
           <footer className="mt-12 flex flex-col gap-4 text-[12.5px] text-ink-3">
-            <div className="md:hidden"><SystemStatus connection={connection} health={health} /></div>
+            <div className={cn(!sideCollapsed && "md:hidden")}><SystemStatus connection={connection} health={health} /></div>
             <p className="max-w-[75ch]">Demo edukasi dengan data fiktif, bukan layanan bank sungguhan. Tujuan tanpa bukti belum tentu aman.</p>
           </footer>
         </main>

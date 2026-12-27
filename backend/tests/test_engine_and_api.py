@@ -2,8 +2,8 @@
 
 Covers: all 4 demo scenarios end-to-end, HELD -> CANCELLED balance
 invariant, idempotency double-click, amount/frequency guardrail never
-holding on NORMAL, expired-ignored, zero LLM calls in /api/transfers,
-and 403 vs 200 role enforcement.
+holding on NORMAL, expired-ignored, and zero LLM calls in
+/api/transfers. Peran dan login dites di test_auth.py.
 """
 import os
 import sys
@@ -22,15 +22,15 @@ os.environ["GEMINI_MODEL"] = ""
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import pytest
-from fastapi.testclient import TestClient
 
 from app.db import DEMO_ACCOUNT_ID, Account, SessionLocal, Transaction, utcnow
 from app.main import app
+from tests.accounts import SignedInClient
 
 
 @pytest.fixture(scope="module")
 def client():
-    with TestClient(app) as c:
+    with SignedInClient(app) as c:
         yield c
 
 
@@ -275,57 +275,6 @@ def test_request_review_sets_under_review_balance_unchanged(client):
     assert _balance(client) == before
 
 
-# --------------------------------------------------------------------------
-# Role enforcement: 403 vs 200
-# --------------------------------------------------------------------------
-def test_role_enforcement_403_vs_200(client):
-    ev = client.get("/api/evidence?account_number=8801-0002").json()["items"][0]
-    ev_id = ev["id"]
-
-    # END_USER (default and explicit) -> 403 on reviewer writes
-    assert client.patch(
-        f"/api/evidence/{ev_id}",
-        json={"status": "STRONG_EVIDENCE", "reason": "coba ubah"},
-        headers={"X-Demo-Role": "END_USER"},
-    ).status_code == 403
-    assert client.patch(
-        f"/api/evidence/{ev_id}",
-        json={"status": "STRONG_EVIDENCE", "reason": "coba ubah"},
-    ).status_code == 403  # default role is END_USER
-    assert client.delete(f"/api/evidence/{ev_id}", headers={"X-Demo-Role": "END_USER"}).status_code == 403
-
-    reviews = client.get("/api/reviews?status=OPEN").json()["items"]
-    assert reviews, "seed must contain OPEN reviews"
-    rid = reviews[0]["id"]
-    assert client.post(
-        f"/api/reviews/{rid}/resolve",
-        json={"action": "APPROVE_STRONG", "reviewer_notes": "ok", "expires_days": 30},
-        headers={"X-Demo-Role": "END_USER"},
-    ).status_code == 403
-
-    # REVIEWER -> 200
-    ok = client.patch(
-        f"/api/evidence/{ev_id}",
-        json={"status": "UNCERTAIN", "extracted_summary": "tetap UNCERTAIN setelah review", "reason": "ditinjau reviewer"},
-        headers={"X-Demo-Role": "REVIEWER"},
-    )
-    assert ok.status_code == 200, ok.text
-    assert ok.json()["item"]["extracted_summary"] == "tetap UNCERTAIN setelah review"
-
-    ok2 = client.post(
-        f"/api/reviews/{rid}/resolve",
-        json={"action": "APPROVE_STRONG", "reviewer_notes": "bukti kuat valid", "expires_days": 30},
-        headers={"X-Demo-Role": "ADMIN"},
-    )
-    assert ok2.status_code == 200, ok2.text
-    assert ok2.json()["review"]["status"] == "APPROVED"
-
-    # Reads stay open for END_USER (transparent demo).
-    assert client.get("/api/evidence").status_code == 200
-    assert client.get("/api/reviews").status_code == 200
-    assert client.get("/api/audit-logs").status_code == 200
-
-
 # Tes agen ada di test_agent.py.
 
 
@@ -337,9 +286,6 @@ def test_insufficient_funds_rejected(client):
 # --------------------------------------------------------------------------
 # Setelah transfer ditahan: tetap kirim, tinjau, batalkan
 # --------------------------------------------------------------------------
-REVIEWER = {"X-Demo-Role": "REVIEWER"}
-
-
 def _hold(client, account="8801-0003", amount=200_000):
     txn = _transfer(client, account, amount).json()["transaction"]
     assert txn["status"] == "HELD"
@@ -374,7 +320,7 @@ def _ask_review(client, txn_id):
 
 
 def _decide(client, review_id, action, notes="alasan peninjau"):
-    return client.post(f"/api/reviews/{review_id}/resolve", json={"action": action, "reviewer_notes": notes}, headers=REVIEWER)
+    return client.post(f"/api/reviews/{review_id}/resolve", json={"action": action, "reviewer_notes": notes})
 
 
 def test_resume_refused_before_pause_ends(client):

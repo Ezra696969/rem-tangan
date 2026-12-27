@@ -13,6 +13,8 @@ export type AiMode = "gemini" | "local-demo";
 export type DbBackend = "sqlite" | "postgres";
 
 export interface User { id: string; name: string; email: string; role: Role }
+export interface Session { token: string; user: User }
+export interface DemoLogin { name: string; email: string; password: string; role: Role; note: string }
 export interface Account { id: string; bank_name: string; account_number: string; balance: number; currency: string; updated_at: string }
 export interface Protection {
   id: string; is_enabled: boolean; delay_seconds: number; consent_accepted: boolean;
@@ -51,6 +53,7 @@ export interface ReviewItem {
   reason_type: ReviewReasonType;
   status: ReviewStatus;
   transaction_id?: string | null;
+  transaction?: Transaction | null;
   evidence_id?: string | null;
   proposal?: AgentProposal | null;
   reviewer_notes?: string | null;
@@ -95,6 +98,8 @@ export interface DemoAccountCard {
   [key: string]: unknown;
 }
 export interface SyntheticSourcesResponse { sources: SyntheticSource[]; targets: AgentTarget[]; demo_accounts: DemoAccountCard[] }
+/** Yang dibuka saat pindah ke "Perlu diputuskan": satu kasus, atau keputusan lama untuk satu tujuan. */
+export type CaseTarget = { reviewId: string; account: string } | { reviewId?: undefined; account: string };
 export interface ToolCall { step: number; tool_name: string; input: Record<string, unknown>; output: Record<string, unknown>; duration_ms: number }
 export interface AgentEvaluateResponse {
   run_mode: AiMode; fallback_reason: string | null; model_name: string; account_number: string;

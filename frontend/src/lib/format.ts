@@ -1,4 +1,4 @@
-import type { Transaction } from "./types";
+import type { AgentProposal, AgentTarget, EvidenceRecord, Role, Transaction } from "./types";
 
 export function formatIDR(n: number) {
   return new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n);
@@ -54,8 +54,6 @@ export const toneTile: Record<Tone, string> = {
 
 // "Tidak ada bukti" sengaja tidak hijau: itu bukan jaminan aman.
 export const engineLabel: Record<string, string> = { NORMAL: "Tidak ada bukti", BELUM_PASTI: "Bukti belum pasti", BUKTI_KUAT: "Bukti kuat", EXPIRED_IGNORED: "Bukti kedaluwarsa" };
-export const evidenceLabel: Record<string, string> = { STRONG_EVIDENCE: "Bukti kuat", UNCERTAIN: "Belum pasti", EXPIRED: "Kedaluwarsa", REJECTED: "Ditolak" };
-export const evidenceTone: Record<string, Tone> = { STRONG_EVIDENCE: "bad", UNCERTAIN: "wait", EXPIRED: "neutral", REJECTED: "neutral" };
 export const txTone: Record<string, Tone> = { COMPLETED: "ok", HELD: "hold", CANCELLED: "neutral", UNDER_REVIEW: "info" };
 export const txLabel: Record<string, string> = { COMPLETED: "Terkirim", HELD: "Ditahan", CANCELLED: "Dibatalkan", UNDER_REVIEW: "Sedang ditinjau" };
 /** Peninjau menolak buktinya: uangnya belum berpindah, tapi pengguna boleh langsung melanjutkan. */
@@ -68,9 +66,25 @@ export function reviewNews(t: Transaction): string | null {
   if (t.status !== "HELD" || !t.review_notes) return null;
   return `${t.review_status === "REJECTED" ? "Peninjau menolak buktinya, jadi kamu boleh melanjutkan." : "Peninjau menilai buktinya tetap kuat, jadi jedanya tetap berlaku."} Alasannya: ${t.review_notes}`;
 }
-export const reviewTone: Record<string, Tone> = { OPEN: "wait", APPROVED: "ok", REJECTED: "neutral", RECHECK_REQUESTED: "info" };
-export const reviewLabel: Record<string, string> = { OPEN: "Menunggu", APPROVED: "Disetujui", REJECTED: "Ditolak", RECHECK_REQUESTED: "Dicek ulang" };
-export const verdictLabel: Record<string, string> = { LIKELY_DEPOSIT: "Diduga penampung deposit", UNCLEAR: "Belum jelas", NO_EVIDENCE: "Tidak ada bukti" };
-export const verdictTone: Record<string, Tone> = { LIKELY_DEPOSIT: "bad", UNCLEAR: "wait", NO_EVIDENCE: "neutral" };
+/** Sama dengan aturan sistem transfer: hanya bukti kuat yang belum lewat masanya yang menahan. */
+export const isHolding = (e: EvidenceRecord | null | undefined) =>
+  !!e && e.status === "STRONG_EVIDENCE" && e.is_enabled !== false && !!e.expires_at && new Date(e.expires_at).getTime() > Date.now();
+/** Hasil keputusan dalam bahasa biasa. */
+export function holdLabel(e: EvidenceRecord): string {
+  if (isHolding(e)) return `Ditahan sampai ${formatDate(e.expires_at)}`;
+  if (e.status === "REJECTED") return "Tidak ditahan";
+  if (e.status === "UNCERTAIN") return "Belum pasti, tidak ditahan";
+  return "Masa berlakunya habis, tidak ditahan";
+}
+/** Jumlah halaman yang kutipannya memuat tujuan ini dan umurnya paling lama 180 hari (batas yang sama dengan backend). */
+export function depositPages(p: AgentProposal): number {
+  const plain = (s: string) => s.replace(/[^a-z0-9]/gi, "").toLowerCase();
+  const key = plain(p.destination);
+  return new Set(p.citations.filter(c => (c.age_days ?? 0) <= 180 && plain(c.quote).includes(key)).map(c => c.doc_id)).size;
+}
+/** Nama dari daftar tujuan. Kalau tidak ada: nama dari AI, lalu nomornya. */
+export const destinationName = (destination: string, targets: AgentTarget[], proposal?: AgentProposal | null) =>
+  targets.find(t => t.destination === destination)?.name ?? proposal?.holder_name ?? destination;
 export const destinationLabel: Record<string, string> = { BANK_ACCOUNT: "Rekening bank", QRIS_MERCHANT: "Merchant QRIS" };
+export const roleLabel = (role: Role) => (role === "END_USER" ? "Pengguna" : "Admin peninjau");
 export const actorLabel: Record<string, string> = { USER: "Pengguna", AI_AGENT: "AI", ENGINE: "Sistem transfer", REVIEWER: "Peninjau" };

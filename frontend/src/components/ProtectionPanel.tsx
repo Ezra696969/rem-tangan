@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Check, ShieldCheck } from "lucide-react";
-import type { Protection, Role } from "@/lib/types";
+import type { Protection } from "@/lib/types";
 import { api, ApiError } from "@/lib/api";
 import { formatDateTime, formatDelay } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -10,8 +10,8 @@ import { Button, IconTile, Panel, PanelHeader, Segmented } from "./ui";
 const DELAYS = [15, 300, 900, 86400];
 
 /** Perlindungan sukarela: nyala atau mati, lama jeda, dan persetujuan. */
-export default function ProtectionPanel({ protection, role, onSaved, notify }: {
-  protection: Protection | undefined; role: Role; onSaved: () => Promise<void>; notify: (m: string, ok?: boolean) => void;
+export default function ProtectionPanel({ protection, onSaved, notify }: {
+  protection: Protection | undefined; onSaved: () => Promise<void>; notify: (m: string, ok?: boolean) => void;
 }) {
   const [enabled, setEnabled] = useState(true);
   const [delay, setDelay] = useState(15);
@@ -30,7 +30,7 @@ export default function ProtectionPanel({ protection, role, onSaved, notify }: {
     if (enabled && !consent) { setError("Centang persetujuan dulu untuk menyalakan perlindungan."); document.getElementById("persetujuan")?.focus(); return; }
     setSaving(true); setError(null);
     try {
-      await api.updateProtection({ is_enabled: enabled, delay_seconds: delay, consent_accepted: consent }, role);
+      await api.updateProtection({ is_enabled: enabled, delay_seconds: delay, consent_accepted: consent });
       notify(enabled ? `Perlindungan nyala dengan jeda ${formatDelay(delay)}.` : "Perlindungan dimatikan.");
       await onSaved();
     } catch (e) { notify(e instanceof ApiError ? e.message : "Pengaturan gagal disimpan. Coba lagi.", false); }

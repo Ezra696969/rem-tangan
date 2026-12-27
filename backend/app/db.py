@@ -51,7 +51,7 @@ def _id() -> str:
 
 
 # --------------------------------------------------------------------------
-# Models (8 tables)
+# Models (10 tables)
 # --------------------------------------------------------------------------
 class User(Base):
     __tablename__ = "users"
@@ -62,6 +62,26 @@ class User(Base):
     role = Column(String(32), nullable=False, default="END_USER")
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class UserCredential(Base):
+    """Dipisah dari users, supaya basis data lama tidak perlu diubah kolomnya."""
+
+    __tablename__ = "user_credentials"
+
+    user_id = Column(String(36), ForeignKey("users.id"), primary_key=True)
+    password_hash = Column(String(255), nullable=False)
+
+
+class UserSession(Base):
+    """Hanya sidik token yang disimpan. Isi tabel ini tidak bisa dipakai untuk masuk."""
+
+    __tablename__ = "user_sessions"
+
+    token_hash = Column(String(64), primary_key=True)
+    user_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
 
 
 class Account(Base):
@@ -226,9 +246,6 @@ def parse_details(raw: str | None) -> Any:
 
 DEMO_USER_ID = "user-budi-001"
 DEMO_ACCOUNT_ID = "acct-sender-001"
-DEMO_PROTECTION_ID = "prot-budi-001"
-SENDER_ACCOUNT_NUMBER = "1001-9900-01"
-SENDER_BALANCE = 5_000_000
 
 
 def _seed_evidence_and_reviews(db, now: datetime) -> None:
@@ -288,54 +305,77 @@ def _seed_evidence_and_reviews(db, now: datetime) -> None:
             )
 
 
-def init_db_and_seed() -> None:
-    """Create all tables (idempotent) and seed the fictional demo user/sender.
+def _seed_users(db, now: datetime) -> None:
+    """Buat akun contoh yang belum ada. Saldo hanya diisi saat pertama dibuat."""
+    from app.auth import hash_password
+    from app.demo_users import BANK, DEMO_USERS
 
-    Safe to call repeatedly: existing demo rows are never duplicated and the
-    sender balance is only set on first creation.
+    for spec in DEMO_USERS:
+        if db.query(User).filter_by(id=spec["id"]).first() is None:
+            db.add(User(id=spec["id"], name=spec["name"], email=spec["email"], role=spec["role"]))
+            db.flush()
+        if db.query(UserCredential).filter_by(user_id=spec["id"]).first() is None:
+            db.add(UserCredential(user_id=spec["id"], password_hash=hash_password(spec["password"])))
+        account, protection = spec["account"], spec["protection"]
+        if account and db.query(Account).filter_by(id=account["id"]).first() is None:
+            db.add(
+                Account(
+                    id=account["id"],
+                    user_id=spec["id"],
+                    bank_name=BANK,
+                    account_number=account["number"],
+                    balance=account["balance"],
+                    currency="IDR",
+                )
+            )
+            db.flush()
+            _seed_history(db, spec, now)
+        if protection and db.query(ProtectionSetting).filter_by(user_id=spec["id"]).first() is None:
+            db.add(ProtectionSetting(id=protection["id"], user_id=spec["id"], **_protection_defaults(protection, now)))
+        db.flush()
+
+
+def _protection_defaults(protection: dict, now: datetime) -> dict:
+    enabled = protection["enabled"]
+    return {
+        "is_enabled": enabled,
+        "delay_seconds": 15,
+        "consent_accepted": enabled,
+        "consent_accepted_at": now if enabled else None,
+        "review_policy_version": "v1.0",
+    }
+
+
+def _seed_history(db, spec: dict, now: datetime) -> None:
+    for h in spec["history"]:
+        at = now - timedelta(days=h["days_ago"])
+        db.add(
+            Transaction(
+                id=h["id"],
+                sender_account_id=spec["account"]["id"],
+                target_account_number=h["target"],
+                target_bank_name=h["bank"],
+                amount=h["amount"],
+                note=h["note"],
+                engine_decision="NORMAL",
+                status="COMPLETED",
+                created_at=at,
+                updated_at=at,
+            )
+        )
+
+
+def init_db_and_seed() -> None:
+    """Create all tables (idempotent) and seed the fictional demo users.
+
+    Safe to call repeatedly: existing demo rows are never duplicated and
+    balances are only set on first creation.
     """
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
         now = utcnow()
-        user = db.query(User).filter_by(id=DEMO_USER_ID).first()
-        if user is None:
-            user = User(
-                id=DEMO_USER_ID,
-                name="Budi Santoso",
-                email="budi.santoso@example.test",
-                role="END_USER",
-            )
-            db.add(user)
-            db.flush()
-
-        account = db.query(Account).filter_by(id=DEMO_ACCOUNT_ID).first()
-        if account is None:
-            account = Account(
-                id=DEMO_ACCOUNT_ID,
-                user_id=user.id,
-                bank_name="Bank Nusantara Simulasi",
-                account_number=SENDER_ACCOUNT_NUMBER,
-                balance=SENDER_BALANCE,
-                currency="IDR",
-            )
-            db.add(account)
-            db.flush()
-
-        protection = db.query(ProtectionSetting).filter_by(user_id=user.id).first()
-        if protection is None:
-            protection = ProtectionSetting(
-                id=DEMO_PROTECTION_ID,
-                user_id=user.id,
-                is_enabled=True,
-                delay_seconds=15,
-                consent_accepted=True,
-                consent_accepted_at=now,
-                review_policy_version="v1.0",
-            )
-            db.add(protection)
-            db.flush()
-
+        _seed_users(db, now)
         _seed_evidence_and_reviews(db, now)
         db.commit()
     except Exception:
@@ -346,7 +386,9 @@ def init_db_and_seed() -> None:
 
 
 def reset_all_demo(db) -> None:
-    """Full demo reset: balance, protection, evidence, reviews, transactions."""
+    """Full demo reset: balances, protection, evidence, reviews, transactions. Logins stay."""
+    from app.demo_users import DEMO_USERS
+
     now = utcnow()
     # Delete children first (portable, no reliance on ON DELETE CASCADE).
     db.query(AgentProposal).delete(synchronize_session=False)
@@ -354,21 +396,16 @@ def reset_all_demo(db) -> None:
     db.query(Transaction).delete(synchronize_session=False)
     db.query(EvidenceRecord).delete(synchronize_session=False)
 
-    account = db.query(Account).filter_by(id=DEMO_ACCOUNT_ID).first()
-    if account is not None:
-        account.balance = SENDER_BALANCE
-        account.updated_at = now
-
-    protection = (
-        db.query(ProtectionSetting).filter_by(user_id=DEMO_USER_ID).first()
-    )
-    if protection is not None:
-        protection.is_enabled = True
-        protection.delay_seconds = 15
-        protection.consent_accepted = True
-        protection.consent_accepted_at = now
-        protection.review_policy_version = "v1.0"
-        protection.updated_at = now
+    for spec in DEMO_USERS:
+        if spec["account"]:
+            db.query(Account).filter_by(id=spec["account"]["id"]).update(
+                {"balance": spec["account"]["balance"], "updated_at": now}, synchronize_session="fetch"
+            )
+            _seed_history(db, spec, now)
+        if spec["protection"]:
+            db.query(ProtectionSetting).filter_by(user_id=spec["id"]).update(
+                {**_protection_defaults(spec["protection"], now), "updated_at": now}, synchronize_session="fetch"
+            )
 
     _seed_evidence_and_reviews(db, now)
     db.flush()

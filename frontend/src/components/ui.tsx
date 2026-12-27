@@ -9,7 +9,7 @@ import type { Transaction } from "@/lib/types";
 
 export function Panel({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <section className={cn("rounded-2xl bg-surface p-4 shadow-card sm:p-6", className)}>
+    <section className={cn("rounded-2xl border border-line-subtle bg-surface p-4 shadow-card sm:p-6", className)}>
       {children}
     </section>
   );
@@ -123,6 +123,7 @@ const BUTTON = {
   soft: "bg-accent-soft text-accent border border-accent-line hover:bg-accent-soft-2",
   danger: "border border-bad-line bg-surface text-bad hover:bg-bad-soft",
   dangerSolid: "bg-bad text-white hover:bg-bad-hover shadow-ctrl",
+  link: "px-0 text-accent hover:underline underline-offset-4 active:scale-100",
   quiet: "text-ink-2 hover:bg-raised hover:text-ink",
   consoleSolid: "bg-console-ink text-[#0f1f45] hover:bg-white shadow-ctrl",
   console: "border border-console-line text-console-ink hover:bg-console-2",
