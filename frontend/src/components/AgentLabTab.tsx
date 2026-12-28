@@ -104,7 +104,7 @@ export default function AgentLabTab({ visible, notify, onDone, onOpenCase }: {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)]">
       {/* Kolom kiri: pilih sumber penyelidikan */}
-      <Panel className="border-[1.5px] border-line">
+      <Panel>
         <PanelHeader title="Mulai dari mana?" sub="Semua halaman, nama, dan nomor di sini fiktif" />
 
         {loadError ? (
@@ -147,8 +147,8 @@ export default function AgentLabTab({ visible, notify, onDone, onOpenCase }: {
                                     aria-pressed={active}
                                     onClick={() => { setPickedTarget(t.destination); setResult(null); setError(null); }}
                                     className={cn(
-                                      "flex w-full items-center gap-3 rounded-lg border-[1.5px] px-3 py-2.5 text-start transition-[border-color,background-color] duration-150 disabled:opacity-60",
-                                      active ? "border-ink bg-surface" : "border-line bg-surface-tint hover:border-ink hover:bg-surface",
+                                      "flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-start transition-[border-color,background-color] duration-150 disabled:opacity-60",
+                                      active ? "border-ink bg-surface" : "border-line bg-surface-tint hover:border-ink/50 hover:bg-surface",
                                     )}
                                   >
                                     <IconTile tone={type === "QRIS_MERCHANT" ? "info" : "neutral"} className="h-8 w-8 rounded-md">
@@ -182,8 +182,8 @@ export default function AgentLabTab({ visible, notify, onDone, onOpenCase }: {
                             aria-pressed={active}
                             onClick={() => { setPickedDoc(s.doc_id); setResult(null); setError(null); }}
                             className={cn(
-                              "flex w-full items-start gap-3 rounded-lg border-[1.5px] px-3 py-2.5 text-start transition-[border-color,background-color] duration-150 disabled:opacity-60",
-                              active ? "border-ink bg-surface" : "border-line bg-surface-tint hover:border-ink hover:bg-surface",
+                              "flex w-full items-start gap-3 rounded-xl border px-3 py-2.5 text-start transition-[border-color,background-color] duration-150 disabled:opacity-60",
+                              active ? "border-ink bg-surface" : "border-line bg-surface-tint hover:border-ink/50 hover:bg-surface",
                             )}
                           >
                             <IconTile tone="neutral" className="mt-0.5 h-8 w-8 rounded-md">
@@ -239,7 +239,7 @@ export default function AgentLabTab({ visible, notify, onDone, onOpenCase }: {
 
         {error && (
           <Panel className="border-bad-line">
-            <h2 className="font-display text-[22px] leading-7 text-bad">Penyelidikan gagal</h2>
+            <h2 className="text-[20px] font-bold leading-7 text-bad">Penyelidikan gagal</h2>
             <p className="mt-1.5 break-words text-[14px] text-ink-2">{error}</p>
             <Button variant="primary" size="lg" onClick={run} className="mt-5">Coba lagi</Button>
           </Panel>
@@ -253,8 +253,7 @@ export default function AgentLabTab({ visible, notify, onDone, onOpenCase }: {
                 <p className="mt-0.5">{result.fallback_reason} Hasil ini berasal dari pencarian kata kunci, jadi lebih mudah keliru.</p>
               </Note>
             )}
-            <p className="eyebrow text-ink-3">Kesimpulan</p>
-            <h2 className="font-display mt-1 text-[26px] leading-8 text-ink">{summary.head}</h2>
+            <h2 className="text-[22px] font-bold leading-7 tracking-[-0.02em] text-ink">{summary.head}</h2>
             <p className="mt-2 max-w-[65ch] break-words text-[14.5px] leading-6 text-ink-2">{summary.support}</p>
 
             {result.proposals[0] && (

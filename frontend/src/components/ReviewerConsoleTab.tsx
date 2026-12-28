@@ -396,10 +396,10 @@ export default function ReviewerConsoleTab({ target, rechecking, onRechecking, o
                     aria-current={on ? "true" : undefined}
                     onClick={() => pick(r.id)}
                     className={cn(
-                      "w-full rounded-lg border-[1.5px] px-4 py-3 text-start transition-[border-color,background-color] duration-150",
+                      "w-full rounded-xl border px-4 py-3 text-start transition-[border-color,background-color] duration-150",
                       on
-                        ? "border-ink bg-surface shadow-[inset_4px_0_0_var(--ink)]"
-                        : "border-line bg-surface-tint hover:border-ink hover:bg-surface",
+                        ? "border-ink bg-surface"
+                        : "border-line bg-surface-tint hover:border-ink/50 hover:bg-surface",
                     )}
                   >
                     <span className="block break-words font-bold text-ink">{nameOf(r.account_number, r.proposal)}</span>
@@ -489,14 +489,14 @@ function CaseDetail({ review, name, headingRef, children }: {
   const showRecheck = recheck && !recheck.endsWith("Menunggu keputusan peninjau.");
   const likely = proposal?.verdict === "LIKELY_DEPOSIT";
   return (
-    <Panel className="border-[1.5px] border-line">
+    <Panel>
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <p className="text-[13.5px] font-medium text-ink-2">
           {name === review.account_number ? name : `${name} · `}{name !== review.account_number && <span className="font-mono text-[12.5px]">{review.account_number}</span>}
         </p>
         <Status tone={likely ? "bad" : "neutral"}>{likely ? "Diduga tempat deposit judi" : "Belum jelas"}</Status>
       </div>
-      <h2 ref={headingRef} tabIndex={-1} className="font-display mt-1.5 text-[26px] leading-8 text-ink">
+      <h2 ref={headingRef} tabIndex={-1} className="mt-1.5 text-[22px] font-bold leading-7 tracking-[-0.02em] text-ink">
         {likely ? "Diduga tempat deposit judi" : "Perlu diperiksa manual"}
       </h2>
       {proposal ? (

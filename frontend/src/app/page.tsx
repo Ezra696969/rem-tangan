@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CircleCheck, TriangleAlert, X } from "lucide-react";
 import Header from "@/components/Header";
-import Sidebar, { BottomNav, SystemStatus, type Connection, type TabId } from "@/components/Sidebar";
+import Sidebar, { BottomNav, SystemStatus, type Connection, type CustomerSection, type TabId } from "@/components/Sidebar";
 import MobileBankingTab from "@/components/MobileBankingTab";
 import ReviewerConsoleTab from "@/components/ReviewerConsoleTab";
 import AgentLabTab from "@/components/AgentLabTab";
@@ -14,15 +14,19 @@ import type { CaseTarget, Health, MeAccount, Session, User } from "@/lib/types";
 import { api, ApiError, setAuth } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-const TITLES: Record<TabId, { title: string; sub?: string }> = {
-  mobile: { title: "Mobile banking", sub: "Jeda sebentar sebelum uang terkirim ke tujuan yang punya bukti kuat" },
+const ADMIN_TITLES: Record<TabId, { title: string; sub?: string }> = {
+  mobile: { title: "Beranda" },
   reviewer: { title: "Perlu diputuskan", sub: "Manusia yang memutuskan, AI hanya membantu mencari bukti" },
   agent: { title: "Penyelidik AI", sub: "Melacak rekening dan merchant dari halaman contoh" },
   audit: { title: "Audit log", sub: "Siapa melakukan apa, dan kapan" },
 };
-/** Langkah panduan yang ditebalkan di tiap layar. */
+const CUSTOMER_TITLES: Record<CustomerSection, { title: string; sub?: string }> = {
+  home: { title: "Beranda", sub: "Ringkasan saldo, status rem, dan aktivitas terbaru" },
+  pay: { title: "Pembayaran", sub: "Transfer bank atau QRIS dengan jeda perlindungan sukarela" },
+  activity: { title: "Aktivitas", sub: "Riwayat pembayaran dan transaksi yang menunggu keputusan" },
+  protection: { title: "Proteksi", sub: "Atur jeda sukarela sebelum uang terkirim" },
+};
 const GUIDE_STEPS: Partial<Record<TabId, number[]>> = { agent: [0, 1], reviewer: [2] };
-/** Menu tiap peran. Pembatasan utama tetap dijaga server lewat token sesi. */
 const TABS: Record<"customer" | "admin", TabId[]> = { customer: ["mobile"], admin: ["agent", "reviewer", "audit"] };
 const SESSION_KEY = "rt-sesi";
 const SIDEBAR_KEY = "rem-tangan-sidebar";
@@ -77,6 +81,7 @@ function Workspace({ user, onLogout, theme, onToggleTheme }: {
   const isCustomer = user.role === "END_USER";
   const tabs = TABS[isCustomer ? "customer" : "admin"];
   const [tab, setTab] = useState<TabId>(tabs[0]);
+  const [customerSection, setCustomerSection] = useState<CustomerSection>("home");
   const [health, setHealth] = useState<Health | null>(null);
   const [connection, setConnection] = useState<Connection>("loading");
   const [me, setMe] = useState<MeAccount | null>(null);
@@ -108,13 +113,21 @@ function Workspace({ user, onLogout, theme, onToggleTheme }: {
   const openTab = useCallback((t: TabId, target: CaseTarget | null = null) => {
     setTab(t);
     setCaseTarget(target);
-    document.title = `${TITLES[t].title} | REM TANGAN`;
+    document.title = `${ADMIN_TITLES[t].title} | REM TANGAN`;
+    window.scrollTo(0, 0);
+    headingRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const openSection = useCallback((s: CustomerSection) => {
+    setCustomerSection(s);
+    document.title = `${CUSTOMER_TITLES[s].title} | REM TANGAN`;
     window.scrollTo(0, 0);
     headingRef.current?.focus({ preventScroll: true });
   }, []);
 
   useEffect(() => {
-    document.title = `${TITLES[tabs[0]].title} | REM TANGAN`;
+    const initialTitle = isCustomer ? CUSTOMER_TITLES.home.title : ADMIN_TITLES[tabs[0]].title;
+    document.title = `${initialTitle} | REM TANGAN`;
     headingRef.current?.focus({ preventScroll: true });
     if (localStorage.getItem(SIDEBAR_KEY) === "ciut") setCollapsed(true);
     setGuideOpen(localStorage.getItem(GUIDE_KEY) !== "tutup");
@@ -123,7 +136,7 @@ function Workspace({ user, onLogout, theme, onToggleTheme }: {
     apply();
     mq.addEventListener("change", apply);
     return () => mq.removeEventListener("change", apply);
-  }, [tabs]);
+  }, [isCustomer, tabs]);
 
   const toggleCollapse = useCallback(() => {
     setCollapsed(v => {
@@ -148,7 +161,6 @@ function Workspace({ user, onLogout, theme, onToggleTheme }: {
 
   const bump = useCallback(async () => { setRefreshKey(k => k + 1); await refresh(); }, [refresh]);
 
-  // Pengguna dan admin biasanya dibuka di dua tab, jadi data diperbarui saat tab kembali aktif.
   useEffect(() => {
     window.addEventListener("focus", bump);
     return () => window.removeEventListener("focus", bump);
@@ -169,18 +181,19 @@ function Workspace({ user, onLogout, theme, onToggleTheme }: {
   }
 
   const sideCollapsed = collapsed || narrow;
-  const nav = { tabs, tab, onTab: (t: TabId) => openTab(t), pendingCount };
-  const guideSteps = GUIDE_STEPS[tab];
+  const nav = { tabs, tab, onTab: (t: TabId) => openTab(t), pendingCount, customerSection, onCustomerSection: openSection };
+  const guideSteps = !isCustomer ? GUIDE_STEPS[tab] : undefined;
+  const head = isCustomer ? CUSTOMER_TITLES[customerSection] : ADMIN_TITLES[tab];
 
   return (
-    <div className="min-h-[100dvh] md:grid md:grid-cols-[var(--side)_minmax(0,1fr)]" style={{ "--side": sideCollapsed ? "68px" : "252px" } as React.CSSProperties}>
-      <a href="#konten" className="sr-only z-50 rounded-lg bg-accent px-4 py-2 text-on-accent focus:not-sr-only focus:fixed focus:start-4 focus:top-4">Lewati ke isi halaman</a>
+    <div className="min-h-[100dvh] md:grid md:grid-cols-[var(--side)_minmax(0,1fr)]" style={{ "--side": sideCollapsed ? "68px" : "248px" } as React.CSSProperties}>
+      <a href="#konten" className="sr-only z-50 rounded-xl bg-accent px-4 py-2 text-on-accent focus:not-sr-only focus:fixed focus:start-4 focus:top-4">Lewati ke isi halaman</a>
       <Sidebar {...nav} collapsed={sideCollapsed} canExpand={!narrow} onToggleCollapse={toggleCollapse} connection={connection} health={health} />
 
       <div className="flex min-w-0 flex-col bg-page">
         <Header
-          title={TITLES[tab].title}
-          subtitle={TITLES[tab].sub}
+          title={head.title}
+          subtitle={head.sub}
           narrow={false}
           onShowGuide={guideSteps && guideOpen === false ? () => showGuide(true) : undefined}
           user={user}
@@ -192,7 +205,7 @@ function Workspace({ user, onLogout, theme, onToggleTheme }: {
           headingRef={headingRef}
         />
 
-        <main id="konten" tabIndex={-1} className={cn("mx-auto w-full max-w-[1360px] flex-1 px-4 pt-6 outline-none sm:px-8 md:pb-12", tabs.length > 1 ? "pb-28" : "pb-12")}>
+        <main id="konten" tabIndex={-1} className="mx-auto w-full max-w-[1320px] flex-1 px-4 pb-28 pt-6 outline-none sm:px-8 md:pb-12">
           {connection === "down" && (
             <Note tone="bad" icon={<TriangleAlert className="h-[18px] w-[18px]" />} className="mb-6">
               <p className="font-semibold">Server belum tersambung</p>
@@ -203,7 +216,15 @@ function Workspace({ user, onLogout, theme, onToggleTheme }: {
 
           {guideSteps && guideOpen && <Guide now={guideSteps} onClose={() => showGuide(false)} />}
 
-          {tab === "mobile" && <MobileBankingTab me={me} onRefresh={bump} notify={notify} />}
+          {tab === "mobile" && (
+            <MobileBankingTab
+              me={me}
+              section={customerSection}
+              onSection={openSection}
+              onRefresh={bump}
+              notify={notify}
+            />
+          )}
           {tab === "reviewer" && (
             <ReviewerConsoleTab
               target={caseTarget}
@@ -214,7 +235,6 @@ function Workspace({ user, onLogout, theme, onToggleTheme }: {
               refreshKey={refreshKey}
             />
           )}
-          {/* Tetap terpasang supaya penyelidikan yang sedang berjalan tidak hilang saat pindah menu. */}
           {!isCustomer && (
             <div hidden={tab !== "agent"}>
               <AgentLabTab key={resetCount} visible={tab === "agent"} notify={notify} onDone={bump} onOpenCase={t => openTab("reviewer", t)} />
@@ -233,8 +253,8 @@ function Workspace({ user, onLogout, theme, onToggleTheme }: {
 
       <div role="status" className="pointer-events-none fixed inset-x-4 bottom-20 z-40 flex justify-center md:inset-x-auto md:bottom-6 md:end-6">
         {toast && (
-          <div className="fade-in pointer-events-auto flex max-w-md items-start gap-3 rounded-lg border-[1.5px] border-ink bg-surface py-3 pe-2 ps-3.5 shadow-card-lg">
-            <span className={cn("grid h-7 w-7 flex-none place-items-center rounded-md", toast.ok ? "bg-ok-soft text-ok" : "bg-bad-soft text-bad")}>
+          <div className="fade-in pointer-events-auto flex max-w-md items-start gap-3 rounded-xl border border-line bg-surface py-3 pe-2 ps-3.5 shadow-toast">
+            <span className={cn("grid h-7 w-7 flex-none place-items-center rounded-lg", toast.ok ? "bg-ok-soft text-ok" : "bg-bad-soft text-bad")}>
               {toast.ok ? <CircleCheck className="h-4 w-4" /> : <TriangleAlert className="h-4 w-4" />}
             </span>
             <span className={cn("min-w-0 flex-1 self-center break-words text-[13.5px]", !toast.ok && "font-medium")}>{toast.msg}</span>

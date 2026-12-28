@@ -1,126 +1,125 @@
 @import "tailwindcss";
 
 /*
- * Arah visual: papan rambu stasiun (hitam, putih hangat, satu kuning keselamatan).
- * Barlow untuk teks, Barlow Condensed untuk judul seperti papan nama stasiun.
- * Kuning (#ffd200) DIKUNCI hanya untuk satu arti: transaksi sedang ditahan (HELD) / tuas rem.
- * Tidak ada garis, strip, atau ornamen kuning. Kuning hanya muncul sebagai status.
- * Warna jalur 1 sampai 4 hanya identitas menu, tidak pernah status.
+ * Arah visual: Papan rambu stasiun yang diperhalus dengan UX neobank modern.
+ * - Kertas hangat (#f3f2ec) + permukaan putih bersih (#ffffff) + tinta arang (#14181d).
+ * - Kuning keselamatan (#ffd200) DIKUNCI hanya untuk status transfer ditahan (HELD) / tuas rem.
+ * - Barlow untuk antarmuka & judul kalimat biasa; Barlow Condensed hanya untuk tanda merek,
+ *   lencana jalur, dan angka hitung mundur. Geist Mono hanya untuk nomor/ID/JSON.
  */
 :root {
   color-scheme: light;
-  --page: #eeede5;
+  --page: #f2f1ea;
   --surface: #ffffff;
-  --surface-tint: #f7f6f0;
-  --raised: #e6e4da;
-  --line: #d6d4c8;
-  --line-subtle: #e5e3d8;
-  --control: #82878d;
+  --surface-tint: #f8f7f2;
+  --raised: #e8e6dd;
+  --line: #d9d7cc;
+  --line-subtle: #eae8df;
+  --control: #b4b2a5;
 
-  --ink: #101214;
-  --ink-2: #4b5057;
-  --ink-3: #596067;
+  --ink: #121518;
+  --ink-2: #484d54;
+  --ink-3: #5b6169;
   --ink-hover: #000000;
-  --mark: #dedbcd;
+  --mark: #e5e2d5;
 
-  /* Aksi utama: tinta hitam seperti papan rambu */
+  /* Aksi utama tunggal: tinta arang tegas */
   --accent: #14181d;
-  --accent-hover: #2a3037;
+  --accent-hover: #272d34;
   --accent-pressed: #000000;
-  --accent-soft: #eae8de;
-  --accent-soft-2: #dedbcd;
-  --accent-line: #bcb8a5;
+  --accent-soft: #eceae1;
+  --accent-soft-2: #e1dfd3;
+  --accent-line: #c4c1b2;
   --on-accent: #ffffff;
 
-  /* Brake: KHUSUS untuk HELD / tuas rem */
+  /* Khusus status HELD / tuas rem */
   --brake: #ffd200;
-  --brake-ink: #6b5200;
-  --brake-soft: #fff4bd;
-  --brake-line: #e6c400;
+  --brake-ink: #644b00;
+  --brake-soft: #fff5c7;
+  --brake-line: #e5c300;
 
-  --ok: #1b7443;
-  --ok-soft: #e3f2e8;
-  --ok-line: #a6d2b4;
+  --ok: #196e3f;
+  --ok-soft: #e6f4ec;
+  --ok-line: #b2d9c0;
 
-  --bad: #c42626;
-  --bad-hover: #a31f1f;
-  --bad-soft: #fdeceb;
-  --bad-line: #efb0ad;
+  --bad: #be2626;
+  --bad-hover: #9e1e1e;
+  --bad-soft: #fdeeee;
+  --bad-line: #efc0be;
 
   --info: #1f5fa8;
-  --info-soft: #e4eef9;
-  --info-line: #a9c7e8;
+  --info-soft: #e8f1fb;
+  --info-line: #b8d1ee;
 
-  /* Rel menu dan kepala ponsel: hitam papan */
+  /* Rel menu admin & kartu saldo utama */
   --console: #14181d;
-  --console-2: #222830;
-  --console-line: #3a424c;
+  --console-2: #232931;
+  --console-line: #37404a;
   --console-ink: #f6f5ef;
-  --console-ink-2: #b9bec4;
+  --console-ink-2: #b9bec5;
 
-  /* Warna jalur (identitas menu saja) */
+  /* Warna identitas jalur admin (bukan warna status) */
   --route-1: #c8202f;
   --route-2: #1f5fa8;
-  --route-3: #2a8a4a;
-  --route-4: #e07a1f;
+  --route-3: #248244;
+  --route-4: #d67119;
 
-  /* Tanpa bayangan lembut: kedalaman dari garis tegas */
-  --shadow-card: 0 1px 0 rgb(16 18 20 / 0.05);
-  --shadow-card-lg: 0 30px 60px -30px rgb(16 18 20 / 0.5);
-  --shadow-control: none;
+  --shadow-card: 0 1px 2px rgb(18 21 24 / 0.04);
+  --shadow-drawer: -12px 0 40px rgb(18 21 24 / 0.22);
+  --shadow-toast: 0 16px 36px -12px rgb(18 21 24 / 0.28);
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #12151a;
-  --surface: #171a1f;
-  --surface-tint: #1c2026;
-  --raised: #262b32;
-  --line: #2f353d;
-  --line-subtle: #242930;
-  --control: #7b838d;
+  --page: #111418;
+  --surface: #181c22;
+  --surface-tint: #1e232a;
+  --raised: #272d36;
+  --line: #2e3540;
+  --line-subtle: #242a32;
+  --control: #666f7b;
 
-  --ink: #eceae2;
-  --ink-2: #b3b7bd;
-  --ink-3: #8f959d;
+  --ink: #f0eee6;
+  --ink-2: #b5bac2;
+  --ink-3: #9097a1;
   --ink-hover: #ffffff;
-  --mark: #30363e;
+  --mark: #303741;
 
   --accent: #f1efe6;
   --accent-hover: #ffffff;
-  --accent-pressed: #d6d4c8;
-  --accent-soft: #262b32;
-  --accent-soft-2: #30363e;
-  --accent-line: #444b55;
-  --on-accent: #101214;
+  --accent-pressed: #d7d5c9;
+  --accent-soft: #252b34;
+  --accent-soft-2: #303742;
+  --accent-line: #444d59;
+  --on-accent: #111418;
 
   --brake: #ffd200;
-  --brake-ink: #ffe27a;
-  --brake-soft: #2d2812;
-  --brake-line: #8c760d;
+  --brake-ink: #ffe066;
+  --brake-soft: #2f2912;
+  --brake-line: #8f7710;
 
-  --ok: #4cc27e;
-  --ok-soft: #14281d;
-  --ok-line: #25563a;
+  --ok: #54c785;
+  --ok-soft: #15281e;
+  --ok-line: #27583c;
 
-  --bad: #ff8a80;
-  --bad-hover: #ffaaa1;
-  --bad-soft: #321c1b;
-  --bad-line: #6d2f2b;
+  --bad: #ff8f85;
+  --bad-hover: #ffafa8;
+  --bad-soft: #311d1c;
+  --bad-line: #6d312e;
 
-  --info: #6aa8ee;
-  --info-soft: #14253a;
-  --info-line: #234a78;
+  --info: #76b0f2;
+  --info-soft: #15263a;
+  --info-line: #274e7d;
 
-  --console: #08090b;
-  --console-2: #1b1f25;
-  --console-line: #333a43;
+  --console: #0b0d10;
+  --console-2: #1c2128;
+  --console-line: #313842;
   --console-ink: #f6f5ef;
-  --console-ink-2: #b3b8be;
+  --console-ink-2: #b4b9c1;
 
   --shadow-card: none;
-  --shadow-card-lg: 0 30px 60px -30px rgb(0 0 0 / 0.8);
-  --shadow-control: none;
+  --shadow-drawer: -14px 0 48px rgb(0 0 0 / 0.65);
+  --shadow-toast: 0 18px 40px -12px rgb(0 0 0 / 0.72);
 }
 
 @theme inline {
@@ -179,13 +178,6 @@
   --font-display: var(--font-barlow-condensed), var(--font-barlow), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, Consolas, monospace;
 
-  /* Sudut tegas seperti papan rambu, bukan kapsul lembut */
-  --radius-md: 4px;
-  --radius-lg: 6px;
-  --radius-xl: 8px;
-  --radius-2xl: 8px;
-  --radius-3xl: 12px;
-
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -197,7 +189,7 @@
     font-family: var(--font-sans);
     font-size: 15px;
     font-weight: 500;
-    line-height: 21px;
+    line-height: 22px;
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
     transition: background-color 180ms ease, color 180ms ease;
@@ -216,23 +208,54 @@
   .lucide { stroke-width: 1.75; }
 }
 
-/* Judul gaya papan nama stasiun */
-.font-display { font-family: var(--font-display); text-transform: uppercase; letter-spacing: 0.02em; font-weight: 700; }
-.eyebrow { font-family: var(--font-display); text-transform: uppercase; letter-spacing: 0.16em; font-weight: 600; font-size: 12px; }
+/* Barlow Condensed khusus untuk tanda merek, lencana jalur, dan angka hitung mundur */
+.font-sign {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
 
 .shadow-card { box-shadow: var(--shadow-card); }
-.shadow-card-lg { box-shadow: var(--shadow-card-lg); }
-.shadow-ctrl { box-shadow: var(--shadow-control); }
+.shadow-toast { box-shadow: var(--shadow-toast); }
 
-/* Dialog bawaan browser: fokus terkunci dan Escape sudah diurus */
-dialog { opacity: 1; transition: opacity 200ms var(--ease-out), transform 220ms var(--ease-out); }
-dialog::backdrop { background: rgb(16 18 20 / 0.6); }
-@starting-style { dialog[open] { opacity: 0; transform: translateY(8px) scale(0.98); } }
+/* Dialog modal standar */
+dialog {
+  opacity: 1;
+  transition: opacity 200ms var(--ease-out), transform 220ms var(--ease-out);
+}
+dialog::backdrop { background: rgb(18 21 24 / 0.56); }
+@starting-style { dialog[open] { opacity: 0; transform: translateY(8px) scale(0.985); } }
 
-/* Tuas rem ditarik satu kali saat transfer ditahan. */
+/* Drawer kanan untuk layar penahanan (HELD) */
+.hold-drawer {
+  margin: 0 0 0 auto;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: min(100%, 440px);
+  max-width: 440px;
+  border: 0;
+  border-radius: 16px 0 0 16px;
+  background: var(--console);
+  color: var(--console-ink);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-shadow: var(--shadow-drawer);
+}
+.hold-drawer::backdrop { background: rgb(18 21 24 / 0.62); }
+@starting-style { .hold-drawer[open] { opacity: 0; transform: translateX(28px); } }
+@media (max-width: 640px) {
+  .hold-drawer {
+    border-radius: 0;
+    width: 100%;
+    max-width: 100%;
+  }
+}
+
+/* Tuas rem ditarik saat transaksi ditahan */
 .lever { transform-origin: 74px 168px; transition: transform 520ms var(--ease-out); }
 
-.fade-in { animation: fade-in 240ms var(--ease-out) backwards; }
+.fade-in { animation: fade-in 220ms var(--ease-out) backwards; }
 @keyframes fade-in { from { opacity: 0; transform: translateY(6px); } }
 @keyframes fade-only { from { opacity: 0; } }
 
@@ -241,7 +264,7 @@ nextjs-portal, [data-nextjs-dialog-overlay], #__next-build-watcher { display: no
 
 @media (prefers-reduced-motion: reduce) {
   .lever { transition: none; }
-  dialog { transition: opacity 200ms; }
+  dialog, .hold-drawer { transition: opacity 200ms; }
   .fade-in { animation-name: fade-only; }
   body { transition: none; }
 }

@@ -68,7 +68,7 @@ export default function ProposalView({ proposal }: { proposal: AgentProposal }) 
       )}
       {proposal.citations.length > 0 && (
         <div className="mt-5 border-t border-line-subtle pt-4">
-          <p className="eyebrow text-ink-3">Kutipan bukti</p>
+          <p className="text-[13px] font-semibold text-ink-2">Kutipan bukti</p>
           <ul aria-label="Kutipan bukti" className="mt-2 divide-y divide-line-subtle">
             {proposal.citations.map((c, i) => <CitationItem key={`${c.doc_id}-${i}`} citation={c} />)}
           </ul>

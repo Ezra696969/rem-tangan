@@ -75,7 +75,7 @@ export default function QrisPay({ sending, disabled, error, onPay, onEdit }: {
 
   if (!picked) {
     return (
-      <div ref={listRef} className="flex flex-1 flex-col bg-surface px-5 pb-5 pt-4">
+      <div ref={listRef} className="flex flex-1 flex-col bg-surface px-5 pb-5 pt-2 sm:px-6 sm:pb-6">
         <p className="font-semibold text-ink">Pilih contoh QR</p>
         <p className="mt-0.5 text-[12.5px] text-ink-2">Gambar simulasi fiktif, tidak bisa dipakai membayar sungguhan.</p>
         {loadError ? (
@@ -98,7 +98,7 @@ export default function QrisPay({ sending, disabled, error, onPay, onEdit }: {
   }
 
   return (
-    <form ref={formRef} onSubmit={submit} noValidate className="flex flex-1 flex-col gap-4 bg-surface px-5 pb-5 pt-4">
+    <form ref={formRef} onSubmit={submit} noValidate className="flex flex-1 flex-col gap-4 bg-surface px-5 pb-5 pt-2 sm:px-6 sm:pb-6">
       <div className="flex items-center gap-3 rounded-xl border border-line bg-surface-tint p-3">
         <FakeQr seed={picked.destination} className="w-[72px] flex-none rounded-lg border border-line-subtle p-1" />
         <div className="min-w-0 flex-1">

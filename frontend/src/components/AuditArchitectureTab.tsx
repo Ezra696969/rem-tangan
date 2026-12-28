@@ -83,7 +83,7 @@ export default function AuditArchitectureTab({ notify, refreshKey }: { notify: (
               <div key={d.who} className={cn("flex items-start gap-3 py-4", idx >= 2 && "sm:border-t sm:border-line-subtle")}>
                 <IconTile tone={d.tone}><Icon className="h-[18px] w-[18px]" /></IconTile>
                 <div className="min-w-0 flex-1">
-                  <h3 className="font-display text-[18px] leading-6 text-ink">{d.who}</h3>
+                  <h3 className="text-[15.5px] font-bold leading-6 text-ink">{d.who}</h3>
                   <p className="mt-0.5 text-[13px] text-ink">{d.does}</p>
                   <p className="mt-0.5 text-[12.5px] text-ink-3">{d.limit}</p>
                 </div>
@@ -91,7 +91,7 @@ export default function AuditArchitectureTab({ notify, refreshKey }: { notify: (
             );
           })}
         </div>
-        <h3 className="mt-5 border-t border-line-subtle pt-5 font-display text-[17px] leading-6 text-ink">Batas simulasi ini</h3>
+        <h3 className="mt-5 border-t border-line-subtle pt-5 text-[15.5px] font-bold leading-6 text-ink">Batas simulasi ini</h3>
         <ul className="mt-2 grid list-disc gap-x-10 gap-y-1.5 ps-5 text-[13px] text-ink-2 marker:text-ink-2 md:grid-cols-2">{LIMITS.map(l => <li key={l}>{l}</li>)}</ul>
       </Panel>
 
