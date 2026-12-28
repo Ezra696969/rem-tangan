@@ -16,11 +16,11 @@ export default function Header({ title, subtitle, role, onRole, onReset, resetti
 }) {
   const [confirming, setConfirming] = useState(false);
   return (
-    <header className="border-b border-line bg-surface/90 backdrop-blur-md md:sticky md:top-0 md:z-20">
+    <header className="border-b border-line bg-page md:sticky md:top-0 md:z-20">
       <div className="mx-auto flex w-full max-w-[1360px] flex-wrap items-center gap-x-5 gap-y-3 px-4 py-3 sm:px-8">
         <div className="min-w-0 flex-1 basis-56">
-          <h1 ref={headingRef} tabIndex={-1} className="text-[20px] font-bold leading-7 tracking-[-0.02em] text-ink">{title}</h1>
-          <p className="text-[13px] text-ink-2">{subtitle}</p>
+          <h1 ref={headingRef} tabIndex={-1} className="font-display text-[30px] leading-9 text-ink">{title}</h1>
+          <p className="text-[14px] text-ink-2">{subtitle}</p>
         </div>
         <div className="flex w-full items-center gap-2 sm:w-auto sm:flex-none sm:gap-2.5">
           <span className="hidden text-[12px] font-medium text-ink-3 xl:inline" aria-hidden="true">Lihat sebagai</span>
@@ -30,7 +30,7 @@ export default function Header({ title, subtitle, role, onRole, onReset, resetti
             onClick={onToggleTheme}
             aria-label={theme === "dark" ? "Ganti ke mode terang" : "Ganti ke mode gelap"}
             title={theme === "dark" ? "Mode terang" : "Mode gelap"}
-            className="grid h-10 w-10 flex-none place-items-center rounded-xl border border-line bg-surface text-ink-2 transition-colors hover:bg-raised hover:text-accent"
+            className="grid h-10 w-10 flex-none place-items-center rounded-xl border-[1.5px] border-ink bg-surface text-ink transition-colors hover:bg-raised"
           >
             {theme === "dark" ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
           </button>

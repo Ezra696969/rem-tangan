@@ -776,3 +776,18 @@ Your own decisions first (the newest value per path), then your changes to stand
 | Motion | `ease-enter` | `var(--ds-motion-easing-enter)` |
 | Motion | `ease-exit` | `var(--ds-motion-easing-exit)` |
 | Motion | `ease-hover` | `var(--ds-motion-easing-hover)` |
+
+<!-- od:keep -->
+## Arah visual terbaru: Papan Rambu (menggantikan Biru Fintech)
+
+Dipilih pemilik dari opsi A "Garis Kuning", **tanpa garis atau strip kuning**. Sumber kebenaran token kini `frontend/src/app/globals.css`.
+
+- **Dunia:** papan rambu stasiun KRL/MRT. Rel menu hitam `#14181d`, latar putih hangat `#eeede5`, tinta `#101214`.
+- **Tipe:** Barlow (teks), Barlow Condensed kapital (judul), Geist Mono (nomor rekening).
+- **Warna:** aksi utama = tinta hitam. Kuning `#ffd200` DIKUNCI hanya untuk `HELD` dan tuas rem, selalu berupa label atau isian status, tidak pernah garis, strip, atau dekorasi. Warna jalur 1 sampai 4 (merah, biru, hijau, jingga) hanya identitas menu, bukan status.
+- **Bentuk:** sudut tegas 4 sampai 8px, garis 1.5px untuk kontrol, tanpa bayangan lembut dan tanpa gradien latar.
+- **Menu:** lencana jalur bernomor. Kasus menunggu = angka putih di lencana, bukan kuning.
+- **Gelap:** `data-theme="dark"`, aksi utama krem terang, kuning tetap hanya untuk `HELD`.
+
+Catatan: ramp warna biru `#1d4ed8` di atas sudah tidak dipakai. Jalankan `opendesigner-extend` bila token OpenDesigner perlu disinkronkan ulang.
+<!-- /od:keep -->

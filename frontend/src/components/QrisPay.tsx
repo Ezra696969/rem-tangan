@@ -24,10 +24,10 @@ function dots(seed: string) {
 
 function FakeQr({ seed, className }: { seed: string; className?: string }) {
   return (
-    <svg viewBox={`-1 -1 ${SIZE + 2} ${SIZE + 2}`} className={cn("block bg-white text-[#0f1f45]", className)} aria-hidden="true">
+    <svg viewBox={`-1 -1 ${SIZE + 2} ${SIZE + 2}`} className={cn("block bg-surface text-ink", className)} aria-hidden="true">
       <path d={dots(seed)} fill="currentColor" shapeRendering="crispEdges" />
       {CORNERS.map(([x, y]) => <g key={`${x}-${y}`} fill="currentColor"><path fillRule="evenodd" d={`M${x} ${y}h7v7h-7zM${x + 1} ${y + 1}v5h5v-5z`} /><rect x={x + 2} y={y + 2} width="3" height="3" /></g>)}
-      <text x={SIZE / 2} y="13.9" textAnchor="middle" fontSize="4" fontWeight="700" fill="#1d4ed8">SIMULASI</text>
+      <text x={SIZE / 2} y="13.9" textAnchor="middle" fontSize="4" fontWeight="700" fill="currentColor">SIMULASI</text>
     </svg>
   );
 }
@@ -84,7 +84,7 @@ export default function QrisPay({ role, sending, disabled, error, onPay, onEdit 
           <ul className="mt-4 grid grid-cols-2 gap-2.5">
             {merchants.map(m => (
               <li key={m.destination}>
-                <button type="button" data-id={m.destination} onClick={() => pick(m)} className="flex h-full w-full flex-col items-center rounded-xl border border-line bg-surface-tint px-2.5 pb-3 pt-3 text-center transition-[border-color,background-color,box-shadow] duration-150 hover:border-accent hover:bg-accent-soft hover:shadow-ctrl">
+                <button type="button" data-id={m.destination} onClick={() => pick(m)} className="flex h-full w-full flex-col items-center rounded-xl border-[1.5px] border-line bg-surface-tint px-2.5 pb-3 pt-3 text-center transition-[border-color,background-color] duration-150 hover:border-ink hover:bg-surface">
                   <FakeQr seed={m.destination} className="w-full max-w-24 rounded-lg border border-line-subtle p-1" />
                   <span className="mt-2 max-w-full break-words text-[12.5px] font-semibold leading-[17px] text-ink">{m.name}</span>
                   <span className="mt-0.5 font-mono text-[11px] text-ink-3">{m.destination}</span>
@@ -113,7 +113,7 @@ export default function QrisPay({ role, sending, disabled, error, onPay, onEdit 
         {f => <input {...f} name="catatan" autoComplete="off" placeholder="Belanja mingguan" maxLength={140} className={inputCls} value={note} onChange={e => setNote(e.target.value)} />}
       </Field>
       <div className="mt-auto pt-2">
-        {error && <p role="alert" className="mb-3 rounded-xl border border-bad-line bg-bad-soft px-3 py-2 text-[13px] text-bad">{error}</p>}
+        {error && <p role="alert" className="mb-3 rounded-lg border-[1.5px] border-bad-line bg-bad-soft px-3 py-2 text-[13px] text-bad">{error}</p>}
         <Button type="submit" variant="primary" size="lg" disabled={sending || disabled} className="w-full">{sending ? "Membayar…" : "Bayar"}</Button>
       </div>
     </form>

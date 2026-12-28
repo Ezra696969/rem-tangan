@@ -9,7 +9,7 @@ import type { Transaction } from "@/lib/types";
 
 export function Panel({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <section className={cn("rounded-2xl bg-surface p-4 shadow-card sm:p-6", className)}>
+    <section className={cn("rounded-xl border border-line bg-surface p-4 sm:p-6", className)}>
       {children}
     </section>
   );
@@ -19,7 +19,7 @@ export function PanelHeader({ title, sub, action }: { title: React.ReactNode; su
   return (
     <div className="mb-5 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
       <div className="min-w-0">
-        <h2 className="text-[16px] font-semibold leading-6 tracking-[-0.01em] text-ink">{title}</h2>
+        <h2 className="font-display text-[21px] leading-6 text-ink">{title}</h2>
         {sub && <p className="mt-0.5 max-w-[65ch] text-[13px] text-ink-2">{sub}</p>}
       </div>
       {action}
@@ -27,10 +27,10 @@ export function PanelHeader({ title, sub, action }: { title: React.ReactNode; su
   );
 }
 
-/** Wadah ikon bulat/rounded lembut seperti daftar transaksi & Key Insights referensi. */
+/** Wadah ikon bersudut tegas, setara lencana rambu. */
 export function IconTile({ tone = "neutral", children, className }: { tone?: Tone; children: React.ReactNode; className?: string }) {
   return (
-    <span aria-hidden="true" className={cn("grid h-9 w-9 flex-none place-items-center rounded-xl", toneTile[tone], className)}>
+    <span aria-hidden="true" className={cn("grid h-9 w-9 flex-none place-items-center rounded-lg", toneTile[tone], className)}>
       {children}
     </span>
   );
@@ -43,10 +43,10 @@ export function StatTile({ label, value, hint, tone = "neutral", icon }: {
   return (
     <div className="flex flex-col justify-between px-4 py-3.5 sm:px-5 sm:py-4">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[12.5px] font-medium text-ink-2">{label}</span>
+        <span className="eyebrow text-ink-2">{label}</span>
         {icon && <span className={cn("grid h-7 w-7 flex-none place-items-center rounded-lg", toneTile[tone])}>{icon}</span>}
       </div>
-      <div className="mt-1.5 text-[22px] font-bold leading-7 tracking-[-0.02em] text-ink sm:text-[24px]">{value}</div>
+      <div className="mt-1.5 text-[26px] font-bold leading-7 tracking-[-0.01em] text-ink sm:text-[30px] sm:leading-9">{value}</div>
       {hint && <p className="mt-0.5 text-[12px] text-ink-3">{hint}</p>}
     </div>
   );
@@ -61,13 +61,13 @@ export function BreakdownBar({ segments, label }: {
   if (total <= 0) return null;
   return (
     <div aria-label={label}>
-      <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-raised">
+      <div className="flex h-3 w-full overflow-hidden rounded-sm border-[1.5px] border-ink bg-raised">
         {segments.filter(s => s.value > 0).map(s => (
           <span
             key={s.key}
             title={`${s.label}: ${s.value}`}
             style={{ width: `${(s.value / total) * 100}%` }}
-            className={cn("h-full transition-[width] duration-300 first:rounded-s-full last:rounded-e-full", s.barClass)}
+            className={cn("h-full transition-[width] duration-300 [&:not(:first-child)]:border-s-[1.5px] [&:not(:first-child)]:border-ink", s.barClass)}
           />
         ))}
       </div>
@@ -100,11 +100,11 @@ export function Modal({ title, sub, onClose, children }: { title: React.ReactNod
   }, []);
   return (
     <dialog ref={ref} aria-labelledby={titleId} onCancel={e => { e.preventDefault(); onClose(); }} onMouseDown={e => { if (e.target === ref.current) onClose(); }}
-      className="m-auto max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface p-0 text-ink shadow-card-lg">
+      className="m-auto max-h-[calc(100dvh-32px)] w-[calc(100%-32px)] max-w-lg overflow-y-auto overscroll-contain rounded-xl border-2 border-ink bg-surface p-0 text-ink">
       <div className="p-5 sm:p-6">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 id={titleId} className="text-[17px] font-semibold leading-6">{title}</h2>
+            <h2 id={titleId} className="font-display text-[22px] leading-6">{title}</h2>
             {sub && <p className="mt-1 text-[13px] text-ink-2">{sub}</p>}
           </div>
           <button type="button" onClick={onClose} aria-label="Tutup dialog" className="-mr-2 -mt-2 grid h-10 w-10 flex-none place-items-center rounded-xl text-ink-2 transition-colors hover:bg-raised hover:text-ink"><X className="h-[18px] w-[18px]" /></button>
@@ -118,21 +118,21 @@ export function Modal({ title, sub, onClose, children }: { title: React.ReactNod
 /* ---------- Kontrol ---------- */
 
 const BUTTON = {
-  primary: "bg-accent text-on-accent shadow-ctrl hover:bg-accent-hover active:bg-accent-pressed",
-  secondary: "border border-line bg-surface text-ink hover:bg-raised",
-  soft: "bg-accent-soft text-accent border border-accent-line hover:bg-accent-soft-2",
-  danger: "border border-bad-line bg-surface text-bad hover:bg-bad-soft",
-  dangerSolid: "bg-bad text-white hover:bg-bad-hover shadow-ctrl",
+  primary: "border-[1.5px] border-accent bg-accent text-on-accent hover:bg-accent-hover active:bg-accent-pressed",
+  secondary: "border-[1.5px] border-ink bg-surface text-ink hover:bg-raised",
+  soft: "border-[1.5px] border-line bg-accent-soft text-ink hover:border-ink hover:bg-accent-soft-2",
+  danger: "border-[1.5px] border-bad bg-surface text-bad hover:bg-bad-soft",
+  dangerSolid: "border-[1.5px] border-bad bg-bad text-white hover:bg-bad-hover",
   quiet: "text-ink-2 hover:bg-raised hover:text-ink",
-  consoleSolid: "bg-console-ink text-[#0f1f45] hover:bg-white shadow-ctrl",
-  console: "border border-console-line text-console-ink hover:bg-console-2",
+  consoleSolid: "border-[1.5px] border-console-ink bg-console-ink text-[#14181d] hover:bg-white",
+  console: "border-[1.5px] border-console-line text-console-ink hover:border-console-ink hover:bg-console-2",
 } as const;
 
 export function Button({ variant = "secondary", size = "md", className, ...props }: React.ComponentProps<"button"> & { variant?: keyof typeof BUTTON; size?: "sm" | "md" | "lg" }) {
   return (
     <button type="button" {...props}
       className={cn(
-        "inline-flex flex-none items-center justify-center gap-2 rounded-xl font-semibold transition-[background-color,color,border-color,transform] duration-150 ease-out active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100",
+        "inline-flex flex-none items-center justify-center gap-2 rounded-lg font-bold transition-[background-color,color,border-color,transform] duration-150 ease-out active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100",
         size === "sm" ? "min-h-9 px-3 text-[13px]" : size === "lg" ? "min-h-12 px-5 text-[15px]" : "min-h-10 px-4 text-[14px]",
         BUTTON[variant], className,
       )} />
@@ -143,12 +143,12 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
   options: { value: T; label: React.ReactNode }[]; value: T; onChange: (v: T) => void; label: string; className?: string;
 }) {
   return (
-    <div role="group" aria-label={label} className={cn("inline-flex max-w-full flex-wrap gap-1 rounded-xl bg-raised p-1", className)}>
+    <div role="group" aria-label={label} className={cn("inline-flex max-w-full flex-wrap gap-0.5 rounded-lg border-[1.5px] border-ink bg-surface p-0.5", className)}>
       {options.map(o => (
         <button key={o.value || "semua"} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}
           className={cn(
-            "min-h-8 flex-1 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium text-ink-2 transition-[background-color,color,box-shadow] duration-150 hover:text-ink",
-            value === o.value && "bg-surface font-semibold text-accent shadow-ctrl",
+            "min-h-8 flex-1 whitespace-nowrap rounded-md px-3 text-[13px] font-semibold text-ink-2 transition-[background-color,color] duration-150 hover:text-ink",
+            value === o.value && "bg-accent font-bold text-on-accent hover:text-on-accent",
           )}>
           {o.label}
         </button>
@@ -157,7 +157,7 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
   );
 }
 
-export const inputCls = "min-h-11 w-full rounded-xl border border-line bg-surface-tint px-3.5 text-[16px] text-ink placeholder:text-ink-3 transition-colors hover:border-control focus:border-accent focus:bg-surface aria-[invalid=true]:border-bad sm:text-[14px]";
+export const inputCls = "min-h-11 w-full rounded-lg border-[1.5px] border-control bg-surface px-3.5 text-[16px] text-ink placeholder:text-ink-3 transition-colors hover:border-ink focus:border-ink aria-[invalid=true]:border-bad sm:text-[15px]";
 
 /** Label, kontrol, petunjuk, dan pesan salah yang saling terhubung. */
 export function Field({ label, hint, error, children }: {
@@ -168,7 +168,7 @@ export function Field({ label, hint, error, children }: {
   const noteId = `${id}-note`;
   return (
     <div>
-      <label htmlFor={id} className="mb-1.5 block text-[13px] font-medium text-ink">{label}</label>
+      <label htmlFor={id} className="mb-1.5 block text-[13px] font-semibold text-ink">{label}</label>
       {children({ id, "aria-describedby": hint || error ? noteId : undefined, "aria-invalid": error ? true : undefined })}
       {(error || hint) && <p id={noteId} className={cn("mt-1.5 text-[12.5px]", error ? "text-bad" : "text-ink-2")}>{error ?? hint}</p>}
     </div>
@@ -197,22 +197,22 @@ export function TxTarget({ tx }: { tx: Transaction }) {
   return tx.merchant_name ? <><span className="font-medium text-ink">{tx.merchant_name}</span> {number}</> : <span className="font-mono font-medium text-ink">{tx.target_account_number}</span>;
 }
 
-/** Status: pil lembut berwarna + titik + teks (tidak pernah mengandalkan warna saja). */
+/** Status: label bersudut tegas dengan teks (tidak pernah mengandalkan warna saja). */
 export function Status({ tone = "neutral", children, className }: { tone?: Tone; children: React.ReactNode; className?: string }) {
   return (
-    <span className={cn("inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12px] font-semibold leading-4", tonePill[tone], className)}>
-      <span className="h-1.5 w-1.5 flex-none rounded-full bg-current" aria-hidden="true" />{children}
+    <span className={cn("inline-flex w-fit items-center gap-1.5 rounded border-[1.5px] px-2 py-0.5 text-[12.5px] font-bold leading-4", tonePill[tone], className)}>
+      {children}
     </span>
   );
 }
 
-/** Kotak informasi lembut berwarna (seperti Key Insights di referensi). */
+/** Kotak informasi bergaris tegas. */
 export function Note({ icon, tone = "neutral", children, className }: { icon?: React.ReactNode; tone?: "neutral" | "bad" | "info" | "hold" | "ok"; children: React.ReactNode; className?: string }) {
   const bg = tone === "bad" ? "border-bad-line bg-bad-soft text-ink" : tone === "info" ? "border-accent-line bg-accent-soft text-ink" : tone === "hold" ? "border-brake-line bg-brake-soft text-ink" : tone === "ok" ? "border-ok-line bg-ok-soft text-ink" : "border-line bg-surface-tint text-ink-2";
   const tile = tone === "bad" ? "bg-surface text-bad" : tone === "info" ? "bg-surface text-accent" : tone === "hold" ? "bg-surface text-brake-ink" : tone === "ok" ? "bg-surface text-ok" : "bg-raised text-ink-2";
   return (
-    <div className={cn("flex items-start gap-3 rounded-xl border px-3.5 py-3", bg, className)}>
-      {icon && <span className={cn("grid h-8 w-8 flex-none place-items-center rounded-lg shadow-ctrl", tile)}>{icon}</span>}
+    <div className={cn("flex items-start gap-3 rounded-lg border-[1.5px] px-3.5 py-3", bg, className)}>
+      {icon && <span className={cn("grid h-8 w-8 flex-none place-items-center rounded-md", tile)}>{icon}</span>}
       <div className="min-w-0 flex-1 text-[13px] leading-5">{children}</div>
     </div>
   );

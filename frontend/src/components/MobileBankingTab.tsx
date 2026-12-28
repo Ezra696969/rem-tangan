@@ -109,16 +109,13 @@ export default function MobileBankingTab({ me, role, onRefresh, notify }: {
     <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[380px_minmax(0,1fr)] xl:gap-8">
       {/* Bingkai ponsel simulasi */}
       <div ref={phoneRef} className="mx-auto w-full max-w-[380px] scroll-mt-24 lg:sticky lg:top-24">
-        <div className="rounded-[34px] border border-line bg-surface p-2.5 shadow-card-lg">
-          <div className="flex min-h-[640px] flex-col overflow-hidden rounded-[26px] border border-line-subtle bg-surface">
+        <div className="rounded-[40px] bg-console p-2.5 shadow-card-lg">
+          <div className="flex min-h-[640px] flex-col overflow-hidden rounded-[31px] bg-surface">
             {heldTx ? (
               <HoldScreen key={heldTx.id} tx={heldTx} evidence={open.evidence} acting={acting} onResume={() => resume(heldTx.id)} onCancel={() => cancel(heldTx.id)} onReview={() => askReview(heldTx.id)} onBack={() => setOpen(null)} />
             ) : (
               <>
-                <div
-                  className="on-console relative overflow-hidden bg-console px-5 pb-5 pt-5 text-console-ink"
-                  style={{ backgroundImage: "radial-gradient(circle at 88% 12%, rgb(71 125 255 / 0.34), transparent 55%)" }}
-                >
+                <div className="on-console relative overflow-hidden bg-console px-5 pb-5 pt-5 text-console-ink">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="truncate text-[15px] font-semibold">{me?.user.name ?? "Pengguna demo"}</p>
@@ -128,11 +125,11 @@ export default function MobileBankingTab({ me, role, onRefresh, notify }: {
                       {showBalance ? <Eye className="h-[18px] w-[18px]" /> : <EyeOff className="h-[18px] w-[18px]" />}
                     </button>
                   </div>
-                  <p className="mt-6 text-[12.5px] font-medium text-console-ink-2">Saldo fiktif tersedia</p>
-                  <p className="mt-1 break-words text-[30px] font-bold leading-9 tracking-[-0.025em]">{balance}</p>
+                  <p className="mt-6 eyebrow text-console-ink-2">Saldo fiktif tersedia</p>
+                  <p className="mt-1 break-words text-[34px] font-bold leading-10 tracking-[-0.01em]">{balance}</p>
                   <div className="mt-4 flex items-end justify-between gap-4">
-                    <span className={cn("inline-flex flex-none items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[12px] font-semibold", protection?.is_enabled ? "border-console-line bg-console-2/90 text-console-ink" : "border-console-line/60 bg-console-2/40 text-console-ink-2")}>
-                      {protection?.is_enabled ? <ShieldCheck className="h-3.5 w-3.5 text-[#7cc4ff]" /> : <ShieldOff className="h-3.5 w-3.5" />}
+                    <span className={cn("inline-flex flex-none items-center gap-1.5 whitespace-nowrap rounded border-[1.5px] px-2.5 py-1 text-[12.5px] font-bold", protection?.is_enabled ? "border-console-line bg-console-2/90 text-console-ink" : "border-console-line/60 bg-console-2/40 text-console-ink-2")}>
+                      {protection?.is_enabled ? <ShieldCheck className="h-3.5 w-3.5" /> : <ShieldOff className="h-3.5 w-3.5" />}
                       {protection?.is_enabled ? `Rem siap · ${formatDelay(protection.delay_seconds)}` : "Rem mati"}
                     </span>
                     <Brake pulled={false} className="-mb-5 -mt-10 w-[166px] min-w-0" />
@@ -209,10 +206,10 @@ export default function MobileBankingTab({ me, role, onRefresh, notify }: {
                     aria-pressed={active}
                     onClick={() => pickScenario(s.acct)}
                     className={cn(
-                      "flex h-full w-full items-start gap-3 rounded-xl border p-3.5 text-start transition-[border-color,background-color,box-shadow] duration-150",
+                      "flex h-full w-full items-start gap-3 rounded-xl border-[1.5px] p-3.5 text-start transition-[border-color,background-color] duration-150",
                       active
-                        ? "border-accent bg-accent-soft shadow-ctrl"
-                        : "border-line bg-surface-tint hover:border-accent-line hover:bg-surface",
+                        ? "border-ink bg-surface"
+                        : "border-line bg-surface-tint hover:border-ink hover:bg-surface",
                     )}
                   >
                     <IconTile tone={s.tone}><Icon className="h-[18px] w-[18px]" /></IconTile>

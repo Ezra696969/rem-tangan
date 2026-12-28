@@ -35,13 +35,11 @@ export default function HoldScreen({ tx, evidence, acting, onResume, onCancel, o
   return (
     <div
       className="on-console flex min-w-0 flex-1 flex-col bg-console px-5 pb-5 pt-6 text-console-ink"
-      style={{ backgroundImage: released ? "radial-gradient(circle at 80% 10%, rgb(71 194 108 / 0.22), transparent 55%)" : "radial-gradient(circle at 82% 16%, rgb(245 168 12 / 0.22), transparent 55%)" }}
     >
-      <span className={`mb-2 inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold ${released ? "border-[#47c26c]/40 bg-[#47c26c]/15 text-[#9ee8b5]" : "border-[#f5a80c]/45 bg-[#f5a80c]/15 text-[#ffd57a]"}`}>
-        <span className={`h-1.5 w-1.5 rounded-full ${released ? "bg-[#47c26c]" : "bg-[#f5a80c]"}`} aria-hidden="true" />
+      <span className={`mb-2 inline-flex w-fit items-center gap-1.5 rounded border-[1.5px] px-2 py-0.5 text-[12.5px] font-bold ${released ? "border-[#47c26c] text-[#9ee8b5]" : "border-[#ffd200] bg-[#ffd200] text-[#101214]"}`}>
         {released ? "Dilepas peninjau" : done ? "Jeda selesai" : "Tuas rem aktif"}
       </span>
-      <h2 ref={titleRef} tabIndex={-1} className="scroll-mt-28 text-[21px] font-bold leading-7 tracking-[-0.015em] first-letter:uppercase">
+      <h2 ref={titleRef} tabIndex={-1} className="font-display scroll-mt-28 text-[30px] leading-8">
         {noun} {released ? "boleh dilanjutkan" : "ditahan"}
       </h2>
       <p className="mt-1 break-words text-[13.5px] text-console-ink-2">{formatIDR(tx.amount)} ke <span className="font-medium text-console-ink">{tx.merchant_name ? `${tx.merchant_name} ` : ""}</span><span className="font-mono text-[12.5px]">{tx.target_account_number}</span></p>
@@ -49,13 +47,13 @@ export default function HoldScreen({ tx, evidence, acting, onResume, onCancel, o
       <Brake pulled={pulled && !released} timeLeft={remaining / total} className="mt-3" />
 
       {!released && (
-        <div className="mt-3 rounded-2xl bg-console-2/75 p-3.5">
+        <div className="mt-3 rounded-lg bg-console-2 p-3.5">
           <div className="flex items-baseline justify-between gap-3">
-            <span role="timer" className="text-[38px] font-bold leading-none tracking-[-0.025em]">{formatClock(remaining)}</span>
+            <span role="timer" className="font-display text-[52px] leading-none tracking-[0.01em]">{formatClock(remaining)}</span>
             <span className="text-[12.5px] font-medium text-console-ink-2">{done ? "menunggu keputusan" : "sisa jeda"}</span>
           </div>
-          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-console">
-            <div className="h-full rounded-full bg-brake transition-[width] duration-700 ease-linear" style={{ width: `${progress}%` }} />
+          <div className="mt-3 h-2.5 w-full overflow-hidden rounded-sm bg-[repeating-linear-gradient(90deg,var(--console-line)_0_6px,transparent_6px_9px)]">
+            <div className="h-full bg-[repeating-linear-gradient(90deg,var(--brake)_0_6px,transparent_6px_9px)] transition-[width] duration-700 ease-linear" style={{ width: `${progress}%` }} />
           </div>
         </div>
       )}
@@ -71,13 +69,13 @@ export default function HoldScreen({ tx, evidence, acting, onResume, onCancel, o
       </p>
 
       {(released || upheld) && tx.review_notes && (
-        <div className="mt-4 rounded-xl bg-console-2/55 p-3">
+        <div className="mt-4 rounded-lg bg-console-2 p-3">
           <p className="text-[12px] font-medium text-console-ink-2">Alasan peninjau</p>
           <p className="mt-1 break-words text-[13px]">{tx.review_notes}</p>
         </div>
       )}
       {evidence && !released && (
-        <div className="mt-3.5 rounded-xl bg-console-2/40 p-3 text-[12.5px] text-console-ink-2">
+        <div className="mt-3.5 rounded-lg border border-console-line p-3 text-[12.5px] text-console-ink-2">
           {evidence.extracted_summary !== tx.review_notes && <p className="mb-1.5 break-words text-[13px] text-console-ink">{evidence.extracted_summary ?? "Ringkasan bukti belum ditulis."}</p>}
           <p className="break-words">
             {String(evidence.source_name ?? evidence.source_doc_id ?? "Sumber tidak dicatat")}. Diputuskan oleh {String(evidence.validated_by ?? "peninjau").toLowerCase()}, berlaku sampai {formatDate(evidence.expires_at)}.
@@ -90,7 +88,7 @@ export default function HoldScreen({ tx, evidence, acting, onResume, onCancel, o
         <Button variant={released ? "console" : "consoleSolid"} size="lg" disabled={acting} onClick={onCancel}>Batalkan {noun}</Button>
         {done && !released && <Button variant="console" size="lg" disabled={acting} onClick={onResume}>Tetap kirim</Button>}
         {!released && <Button variant="console" size="lg" disabled={acting} onClick={onReview}>{upheld ? "Minta ditinjau lagi" : "Minta peninjauan"}</Button>}
-        <button type="button" onClick={onBack} className="min-h-10 rounded-xl text-[13.5px] font-medium text-console-ink-2 transition-colors hover:text-console-ink">Putuskan nanti</button>
+        <button type="button" onClick={onBack} className="min-h-10 rounded-lg text-[13.5px] font-semibold text-console-ink-2 transition-colors hover:text-console-ink">Putuskan nanti</button>
       </div>
     </div>
   );

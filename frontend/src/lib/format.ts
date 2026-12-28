@@ -37,8 +37,8 @@ export const toneText: Record<Tone, string> = {
 };
 export const tonePill: Record<Tone, string> = {
   ok: "bg-ok-soft text-ok border-ok-line",
-  hold: "bg-brake-soft text-brake-ink border-brake-line",
-  wait: "bg-accent-soft text-accent border-accent-line",
+  hold: "bg-brake text-[#101214] border-[#101214]",
+  wait: "bg-surface text-ink border-ink",
   bad: "bg-bad-soft text-bad border-bad-line",
   info: "bg-info-soft text-info border-info-line",
   neutral: "bg-raised text-ink-2 border-line",
