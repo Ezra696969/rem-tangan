@@ -160,6 +160,24 @@ class AgentProposalOut(BaseModel):
     created_at: datetime | None = None
 
 
+class LoginRequest(BaseModel):
+    email: str = Field(max_length=255)
+    password: str = Field(max_length=255)
+
+
+class LoginResponse(BaseModel):
+    token: str
+    user: UserOut
+
+
+class DemoLoginOut(BaseModel):
+    name: str
+    email: str
+    password: str
+    role: str
+    note: str
+
+
 class ReviewItemOut(_ORM):
     id: str
     evidence_id: str | None = None
@@ -173,6 +191,7 @@ class ReviewItemOut(_ORM):
     updated_at: datetime | None = None
     evidence_record: EvidenceRecordOut | None = None
     proposal: AgentProposalOut | None = None
+    transaction: TransactionOut | None = None
 
 
 class AuditLogOut(_ORM):
@@ -218,7 +237,7 @@ class ProtectionUpdateRequest(BaseModel):
 # POST /api/demo/reset-balance
 # --------------------------------------------------------------------------
 class ResetBalanceResponse(BaseModel):
-    account: AccountOut
+    account: AccountOut | None = None
     message: str
 
 

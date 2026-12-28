@@ -65,7 +65,7 @@ export default function HoldScreen({ tx, evidence, acting, onResume, onCancel, o
             ? `${upheld ? "Peninjau sudah memeriksa, dan buktinya tetap kuat. " : ""}Jedanya sudah habis, tapi uangmu belum terkirim. Sekarang kamu yang memutuskan.`
             : upheld
               ? "Peninjau sudah memeriksa, dan buktinya tetap kuat. Uangmu tetap ditahan sampai jedanya habis."
-              : "Uangmu belum berpindah. Ada bukti kuat soal tujuan ini, jadi berhenti dulu sesuai jeda yang kamu pilih. Ini bukan tuduhan ke kamu."}
+              : "Uangmu belum berpindah. Ada bukti kuat soal tujuan ini, jadi berhenti dulu sesuai jeda yang kamu pilih. Ini bukan tuduhan terhadapmu."}
       </p>
 
       {(released || upheld) && tx.review_notes && (
@@ -78,7 +78,7 @@ export default function HoldScreen({ tx, evidence, acting, onResume, onCancel, o
         <div className="mt-3.5 rounded-lg border border-console-line p-3 text-[12.5px] text-console-ink-2">
           {evidence.extracted_summary !== tx.review_notes && <p className="mb-1.5 break-words text-[13px] text-console-ink">{evidence.extracted_summary ?? "Ringkasan bukti belum ditulis."}</p>}
           <p className="break-words">
-            {String(evidence.source_name ?? evidence.source_doc_id ?? "Sumber tidak dicatat")}. Diputuskan oleh {String(evidence.validated_by ?? "peninjau").toLowerCase()}, berlaku sampai {formatDate(evidence.expires_at)}.
+            {String(evidence.source_name ?? evidence.source_doc_id ?? "Sumber belum tercatat")}. Diputuskan oleh {String(evidence.validated_by ?? "peninjau").toLowerCase()}, berlaku sampai {formatDate(evidence.expires_at)}.
           </p>
         </div>
       )}

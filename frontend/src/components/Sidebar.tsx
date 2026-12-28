@@ -1,5 +1,5 @@
 "use client";
-import { PanelLeftClose, PanelLeftOpen, type LucideIcon } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import type { Health } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { BrakeMark } from "./Brake";
@@ -7,17 +7,18 @@ import { BrakeMark } from "./Brake";
 export type TabId = "mobile" | "reviewer" | "agent" | "audit";
 export type Connection = "loading" | "ok" | "down";
 
-/** Setiap menu adalah satu "jalur" bernomor, seperti lencana jalur KRL. Warna jalur hanya identitas menu. */
+/** Setiap menu adalah satu "jalur" bernomor seperti rambu KRL. Warna jalur hanya identitas menu, bukan status. */
 const ITEMS: { id: TabId; label: string; short: string; n: number; route: string }[] = [
   { id: "mobile", label: "Mobile banking", short: "Transfer", n: 1, route: "bg-route-1" },
-  { id: "agent", label: "AI Evidence Agent", short: "Agen AI", n: 2, route: "bg-route-2" },
-  { id: "reviewer", label: "Antrean peninjauan", short: "Peninjauan", n: 3, route: "bg-route-3" },
+  { id: "agent", label: "Penyelidik AI", short: "Cek AI", n: 2, route: "bg-route-2" },
+  { id: "reviewer", label: "Perlu diputuskan", short: "Keputusan", n: 3, route: "bg-route-3" },
   { id: "audit", label: "Audit log", short: "Audit", n: 4, route: "bg-route-4" },
 ];
 
-type NavProps = { tab: TabId; onTab: (t: TabId) => void; pendingCount: number };
+type NavProps = { tabs: TabId[]; tab: TabId; onTab: (t: TabId) => void; pendingCount: number };
 
-const navLabel = (id: TabId, label: string, count: number) => id === "reviewer" && count ? `${label}, ${count} menunggu keputusan` : undefined;
+const navLabel = (id: TabId, label: string, count: number) =>
+  id === "reviewer" && count ? `${label}, ${count} menunggu keputusan` : undefined;
 
 function RouteBadge({ n, route, className }: { n: number; route: string; className?: string }) {
   return (
@@ -30,15 +31,18 @@ function RouteBadge({ n, route, className }: { n: number; route: string; classNa
 function PendingCount({ count, className }: { count: number; className?: string }) {
   if (!count) return null;
   return (
-    <span aria-hidden="true" className={cn("grid min-w-[22px] place-items-center rounded bg-console-ink px-1.5 py-0.5 text-[12px] font-bold leading-4 text-[#14181d]", className)}>
+    <span
+      aria-hidden="true"
+      className={cn("grid min-w-[20px] place-items-center rounded bg-console-ink px-1.5 py-0.5 text-[11px] font-bold leading-3.5 text-[#14181d]", className)}
+    >
       {count > 99 ? "99+" : count}
     </span>
   );
 }
 
-/** Keadaan server dan AI. Teks polos dengan titik, bukan kapsul. */
+/** Keadaan server dan AI: teks biasa dengan titik, bukan kapsul ramai. */
 export function SystemStatus({ connection, health, onRail }: { connection: Connection; health: Health | null; onRail?: boolean }) {
-  const ai = health?.ai_mode !== "gemini" ? "AI mati, memakai mode cadangan" : health.ai_last_error ? "Gemini bermasalah" : "Gemini aktif";
+  const ai = health?.ai_mode !== "gemini" ? "AI nonaktif (mode cadangan)" : health.ai_last_error ? "Gemini bermasalah" : "Gemini aktif";
   const aiBad = ai !== "Gemini aktif";
   const dot = (bad: boolean) => <i aria-hidden="true" className={cn("mr-2 inline-block h-2 w-2 rounded-full align-middle", bad ? "bg-[#ff6b61]" : "bg-[#3fae6a]")} />;
   return (
@@ -46,12 +50,12 @@ export function SystemStatus({ connection, health, onRail }: { connection: Conne
       {connection === "ok" && <p>{dot(false)}Server tersambung</p>}
       {connection === "down" && <p>{dot(true)}Server terputus</p>}
       {health && <p>{dot(aiBad)}{ai}</p>}
-      {onRail && <p className="pt-1 text-[11.5px] text-console-ink-2/80">Engine sinkron, tanpa LLM. Semua data sintetis.</p>}
+      {onRail && <p className="pt-1 text-[11.5px] text-console-ink-2/80">Penahanan berjalan otomatis tanpa AI. Semua data fiktif.</p>}
     </div>
   );
 }
 
-export default function Sidebar({ tab, onTab, pendingCount, collapsed, canExpand, onToggleCollapse, connection, health }: NavProps & {
+export default function Sidebar({ tabs, tab, onTab, pendingCount, collapsed, canExpand, onToggleCollapse, connection, health }: NavProps & {
   collapsed: boolean; canExpand: boolean; onToggleCollapse: () => void; connection: Connection; health: Health | null;
 }) {
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
@@ -73,7 +77,7 @@ export default function Sidebar({ tab, onTab, pendingCount, collapsed, canExpand
       </div>
       {!collapsed && <p className="eyebrow mb-1.5 px-2 text-console-ink-2/80">Jalur</p>}
       <nav aria-label="Menu utama" className="flex flex-1 flex-col gap-1 overflow-y-auto">
-        {ITEMS.map(({ id, label, n, route }) => {
+        {ITEMS.filter(i => tabs.includes(i.id)).map(({ id, label, n, route }) => {
           const active = tab === id;
           return (
             <button key={id} type="button" onClick={() => onTab(id)} aria-current={active ? "page" : undefined} aria-label={navLabel(id, label, pendingCount)} title={collapsed ? label : undefined}
@@ -84,7 +88,7 @@ export default function Sidebar({ tab, onTab, pendingCount, collapsed, canExpand
               )}>
               <RouteBadge n={n} route={route} />
               <span className={collapsed ? "sr-only" : "flex-1 truncate"}>{label}</span>
-              {id === "reviewer" && <PendingCount count={pendingCount} className={collapsed ? "absolute end-0.5 top-0.5" : undefined} />}
+              {id === "reviewer" && <PendingCount count={pendingCount} className={collapsed ? "absolute end-1 top-1 ring-2 ring-console" : undefined} />}
             </button>
           );
         })}
@@ -94,16 +98,28 @@ export default function Sidebar({ tab, onTab, pendingCount, collapsed, canExpand
   );
 }
 
-/** Menu bawah untuk layar kecil: lencana jalur yang sama. */
-export function BottomNav({ tab, onTab, pendingCount }: NavProps) {
+/** Menu bawah untuk layar kecil. Disembunyikan otomatis bila akun hanya punya 1 menu (nasabah). */
+export function BottomNav({ tabs, tab, onTab, pendingCount }: NavProps) {
+  if (tabs.length < 2) return null;
   return (
-    <nav aria-label="Menu utama" className="on-console fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 gap-1 bg-console px-2 py-1.5 pb-[max(6px,env(safe-area-inset-bottom))] md:hidden">
-      {ITEMS.map(({ id, short, n, route }) => {
+    <nav aria-label="Menu utama" className="on-console fixed inset-x-0 bottom-0 z-30 flex gap-1 bg-console px-2 py-1.5 pb-[max(6px,env(safe-area-inset-bottom))] md:hidden">
+      {ITEMS.filter(i => tabs.includes(i.id)).map(({ id, short, n, route }) => {
         const active = tab === id;
         return (
-          <button key={id} type="button" onClick={() => onTab(id)} aria-current={active ? "page" : undefined} aria-label={navLabel(id, short, pendingCount)}
-            className={cn("relative flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-md text-[12px] font-semibold leading-4 text-console-ink-2 transition-colors", active && "bg-console-2 text-console-ink shadow-[inset_0_-3px_0_var(--console-ink)]")}>
-            <span className="relative"><RouteBadge n={n} route={route} className="h-[22px] w-[22px] text-[13px]" />{id === "reviewer" && <PendingCount count={pendingCount} className="absolute -end-3 -top-2" />}</span>
+          <button
+            key={id}
+            type="button"
+            onClick={() => onTab(id)}
+            aria-current={active ? "page" : undefined}
+            aria-label={navLabel(id, short, pendingCount)}
+            className={cn(
+              "relative flex min-h-12 flex-1 flex-col items-center justify-center gap-1 rounded-md text-[12px] font-semibold leading-4 text-console-ink-2 transition-colors",
+              active && "bg-console-2 text-console-ink shadow-[inset_0_-3px_0_var(--console-ink)]",
+            )}
+          >
+            <RouteBadge n={n} route={route} className="h-[22px] w-[22px] text-[13px]" />
+            {/* Lencana jumlah ditaruh di pojok kanan atas tombol supaya tidak menimpa angka jalur */}
+            {id === "reviewer" && <PendingCount count={pendingCount} className="absolute end-2 top-1 ring-2 ring-console" />}
             {short}
           </button>
         );

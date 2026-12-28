@@ -5,7 +5,7 @@
 > *"Kebanyakan solusi berusaha menghentikan akses menuju perjudian. REM TANGAN berusaha melindungi uang pengguna pada titik terakhir sebelum kerugian terjadi."*
 
 **REM TANGAN** adalah prototipe fitur perlindungan transaksi digital secara **sukarela (*opt-in*)** di dalam simulasi *mobile banking* / *e-wallet*, dengan pemisahan arsitektur yang tegas antara:
-- **AI Evidence Agent (Asinkron / Gemini Function Calling):** melacak ke mana uang deposit judi mengalir. Agen membaca halaman contoh, mencocokkan nomor rekening atau merchant QRIS di beberapa halaman, lalu mengusulkannya ke peninjau manusia beserta kutipannya.
+- **Penyelidik AI (Asinkron / Gemini Function Calling):** melacak ke mana uang deposit judi mengalir. Agen membaca halaman contoh, mencocokkan nomor rekening atau merchant QRIS di beberapa halaman, lalu mengusulkannya ke peninjau manusia beserta kutipannya.
 - **Transaction Protection Engine (Sinkron / Deterministik):** memeriksa status bukti yang sudah tervalidasi di database **tanpa memanggil LLM saat transfer terjadi**, sehingga keputusan penundaan transaksi cepat, konsisten, dan dapat diaudit.
 
 > **Pernyataan Batasan:** Seluruh data rekening, transaksi, dan dokumen bukti adalah **100% data sintetis**. Produk ini bukan pemblokir sepihak, tidak terhubung ke sistem perbankan nyata, dan tidak membuat klaim klinis/medis mengenai pemulihan kecanduan.
@@ -18,11 +18,11 @@
 - **Setelah transfer ditahan, pengguna yang memutuskan** — batalkan, minta peninjauan, atau *Tetap kirim* setelah jedanya habis. Server menolak kalau jedanya belum habis, saldo dipotong tepat satu kali, dan uang tidak pernah terkirim otomatis.
 - **Bayar QRIS (simulasi)** — pilih satu dari enam contoh QR merchant fiktif, isi nominal, lalu bayar. Jalurnya sama dengan transfer biasa. Gambar QR-nya bertanda "SIMULASI" dan tidak menyimpan data, jadi tidak bisa dipindai.
 - **Transaction Protection Engine Deterministik** — 4 keputusan (`NORMAL`, `BELUM_PASTI`, `BUKTI_KUAT`, `EXPIRED_IGNORED`) dengan transaksi database atomik (*ACID*), *idempotency key*, serta *guardrail* (nominal, jam, dan frekuensi transfer **tidak pernah** jadi alasan tunggal penahanan).
-- **AI Evidence Agent (5 alat)** — `search_pages`, `read_page`, `check_past_decisions`, `propose_destination`, dan `finish_without_proposal`, dipilih sendiri oleh **Google Gemini (`gemini-3.5-flash-lite`)** lewat *Function Calling*.
+- **Penyelidik AI (5 alat)** — `search_pages`, `read_page`, `check_past_decisions`, `propose_destination`, dan `finish_without_proposal`, dipilih sendiri oleh **Google Gemini (`gemini-3.5-flash-lite`)** lewat *Function Calling*.
 - **Jawaban AI dicek kode** — kutipan harus ada persis di halaman yang sudah dibaca, dan penilaian "diduga penampung deposit" butuh minimal dua halaman berbeda berumur paling lama 180 hari. Kalau kurang, sistem menurunkannya menjadi "belum jelas".
 - **Manusia yang memutuskan** — AI hanya mengusulkan. Transfer baru ditahan setelah peninjau menyetujui, dan AI tidak bisa mengubah keputusan peninjau.
 - **Kegagalan AI terlihat** — kalau Gemini bermasalah, layar menampilkan alasannya dan menandai bahwa hasilnya dibuat mode cadangan (aturan kata kunci).
-- **Console Peninjau Manusia (HITL) & Evidence CRUD** — antrean validasi (`AI_PROPOSAL`, `INCOMPLETE`, `CONFLICT`, `EXPIRED`, `USER_DISPUTE`) lengkap dengan alasan dan kutipan AI, dengan aksi *Setujui*, *Tolak*, *Cek ulang AI*, *Koreksi bukti*, dan *Hapus bukti* (terlindungi pemisahan peran `END_USER` vs `REVIEWER` / `ADMIN`).
+- **Console Peninjau Manusia (HITL) & Evidence CRUD** — antrean validasi (`AI_PROPOSAL`, `INCOMPLETE`, `CONFLICT`, `EXPIRED`, `USER_DISPUTE`) lengkap dengan alasan dan kutipan AI, dengan aksi *Tahan*, *Jangan tahan*, *Cek ulang*, *Koreksi*, dan *Hapus* (hanya untuk akun admin peninjau, dicek di server).
 - **Audit Log & Agent Trace Viewer** — jejak *append-only* dapat difilter menurut aktor (`USER`, `AI_AGENT`, `ENGINE`, `REVIEWER`), nomor rekening, dan aksi.
 
 ---
@@ -33,7 +33,7 @@
 | --- | --- | --- |
 | Frontend | Next.js 15 (App Router, TypeScript), React 19, Tailwind CSS v4, Lucide Icons | MIT / ISC |
 | Backend & Engine | FastAPI (Python 3.11+), Pydantic v2, SQLAlchemy 2.0, Uvicorn | MIT / BSD |
-| AI Evidence Agent | Google Gemini API (`google-genai`, `gemini-3.5-flash-lite`) | Apache-2.0 |
+| Penyelidik AI | Google Gemini API (`google-genai`, `gemini-3.5-flash-lite`) | Apache-2.0 |
 | Database | PostgreSQL / Supabase (otomatis fallback SQLite ACID lokal bila `DATABASE_URL` kosong) | PostgreSQL / MIT |
 | Testing | pytest, HTTPX, pengecekan tipe TypeScript | MIT / BSD |
 
@@ -93,36 +93,37 @@ Atau jalankan dengan Docker Compose:
 docker compose up --build
 ```
 
-Untuk Supabase PostgreSQL, cukup isi `DATABASE_URL`. Tabelnya dibuat otomatis saat backend menyala, atau dapat disiapkan lebih dulu dengan menjalankan [`docs/supabase-schema.sql`](docs/supabase-schema.sql) (sudah disinkronkan dengan seluruh 8 tabel pada `backend/app/db.py`: `users`, `accounts`, `protection_settings`, `evidence_records`, `transactions`, `review_queue`, `agent_proposals`, dan `audit_logs`).
+Untuk Supabase PostgreSQL, cukup isi `DATABASE_URL`. Tabelnya dibuat otomatis saat backend menyala, atau dapat disiapkan lebih dulu dengan menjalankan [`docs/supabase-schema.sql`](docs/supabase-schema.sql) (sudah disinkronkan dengan seluruh 10 tabel pada `backend/app/db.py`: `users`, `user_credentials`, `user_sessions`, `accounts`, `protection_settings`, `evidence_records`, `transactions`, `review_queue`, `agent_proposals`, dan `audit_logs`).
 
 ---
 
 ## 6. Usage Example (4 Skenario Demo Wajib)
 
 > **Video Demo (1280×720, 1:47, Live Gemini `gemini-3.5-flash-lite`, dengan caption alur Bahasa Indonesia):** [`docs/demo/REM_TANGAN_Demo.mp4`](docs/demo/REM_TANGAN_Demo.mp4)  
+> *Video ini direkam sebelum tampilan diperbarui, jadi nama layar dan tombolnya masih yang lama.*  
 > *Alur di dalam video:* Intro → Bayar QRIS Pertama `ID-SIM-2001` (`00:06`) → AI Evidence Agent Live Gemini (`00:18`, 14,8 detik tanpa fallback) → Antrean Peninjauan HITL & Modal Persetujuan (`00:42`) → Bayar QRIS Kedua `HELD` + Tuas Rem (`00:57`) → Jeda 15 detik selesai & `Tetap kirim` / Batal (`01:08`) → Transfer Normal `8801-0001` Zero-LLM (`01:23`) → Audit Log Append-Only (`01:30`) → Penutup (`01:41`).
 
 | # | Rekening Fiktif | Skenario | Hasil yang Diharapkan |
 | :-: | :--- | :--- | :--- |
 | 1 | `8801-0001` | **Transfer Normal** | Saldo berkurang, status `COMPLETED`, muncul catatan *bukan jaminan keamanan*. Tanpa LLM. |
-| 2 | `8801-0002` | **Bukti Belum Pasti** | Baru ada omongan di forum. Transfer **tidak ditahan otomatis**, item muncul di *Antrean peninjauan*. |
+| 2 | `8801-0002` | **Bukti Belum Pasti** | Baru ada omongan di forum. Transfer **tidak ditahan otomatis**, item muncul di *Perlu diputuskan*. |
 | 3 | `8801-0003` | **Bukti Kuat** | Transfer `HELD` **sebelum saldo berkurang**. Klik **Batalkan transfer** → `CANCELLED`, saldo utuh 100%. Setelah 15 detik muncul tombol **Tetap kirim** → `COMPLETED`, saldo dipotong satu kali. |
 | 4 | `8801-0004` | **Bukti Kedaluwarsa** | Bukti lama perlu dicek ulang (`EXPIRED`). Engine **tidak menahan** transfer. |
 
 **Alur AI dari awal sampai akhir:**
-1. Di ponsel *Mobile banking*, pilih *Bayar QRIS*, lalu *Toko Berkah Jaya* (`ID-SIM-2001`). Isi nominal dan bayar. Pembayarannya berhasil, karena belum ada bukti.
-2. Buka *AI Evidence Agent*, pilih `ID-SIM-2001`, klik *Selidiki*. Usulan AI saja belum menahan apa pun.
-3. Ganti *Lihat sebagai* ke *Peninjau*, buka *Antrean peninjauan*, periksa kutipannya, lalu klik *Setujui*.
-4. Kembali ke *Pengguna* dan bayar lagi ke merchant yang sama. Kali ini pembayarannya `HELD`.
+1. Masuk sebagai *Budi Santoso* (pengguna). Di ponsel *Mobile banking*, pilih *Bayar QRIS*, lalu *Toko Berkah Jaya* (`ID-SIM-2001`). Isi nominal dan bayar. Pembayarannya berhasil, karena belum ada bukti.
+2. Di tab browser lain, masuk sebagai *Arif Nugroho* (admin peninjau). Di *Penyelidik AI*, pilih *Toko Berkah Jaya (ID-SIM-2001)*, lalu klik *Selidiki*. Usulan AI saja belum menahan apa pun.
+3. Klik *Lihat bukti*. Kasusnya terbuka di *Perlu diputuskan*. Periksa kutipannya, klik *Tahan*, isi alasannya, lalu *Simpan*.
+4. Kembali ke tab Budi dan bayar lagi ke merchant yang sama. Kali ini pembayarannya `HELD`.
 
 **Kalau pengguna minta peninjauan:**
 
 | Keputusan peninjau | Yang terjadi pada transfer yang ditinjau |
 | :--- | :--- |
 | Belum memutuskan | Hanya bisa dibatalkan |
-| *Tolak bukti* | Boleh langsung dilanjutkan pengguna |
-| *Bukti tetap kuat* | Kembali ditahan, boleh dilanjutkan setelah jedanya habis |
-| *Cek ulang AI* | Usulan AI diperbarui, permintaannya tetap menunggu keputusan |
+| *Jangan tahan* | Boleh langsung dilanjutkan pengguna |
+| *Tahan* | Kembali ditahan, boleh dilanjutkan setelah jedanya habis |
+| *Cek ulang* | Usulan AI diperbarui, permintaannya tetap menunggu keputusan |
 
 Jalankan pengujian otomatis & evaluasi agen:
 ```bash
@@ -157,9 +158,17 @@ Jumlah soalnya kecil dan semuanya fiktif, jadi angka ini tidak menggambarkan aku
 
 ## 7. Demo Credentials
 
-**Tidak memerlukan login.** Seluruh fitur dapat langsung dicoba melalui antarmuka web:
-- Rekening pengirim fiktif: **`1001-9900-01` (Budi Santoso)** — saldo awal **`Rp 5.000.000`**.
-- **Pemisahan peran:** gunakan pilihan *Lihat sebagai* di kanan atas (`Pengguna` / `Peninjau` / `Admin`) yang mengirim header `X-Demo-Role` untuk menguji kontrol akses (aksi edit/hapus bukti & resolusi antrean diblokir `HTTP 403` pada peran `Pengguna`).
+Halaman masuk menampilkan tiga akun contoh. Klik salah satu untuk langsung masuk. Semua akunnya fiktif dan dibuat otomatis dari [`backend/app/demo_users.py`](backend/app/demo_users.py).
+
+| Akun | Peran | Email | Kata sandi | Yang bisa dibuka |
+| :--- | :--- | :--- | :--- | :--- |
+| Budi Santoso | Pengguna | `budi.santoso@example.test` | `budi-demo-2026` | *Mobile banking*. Saldo Rp 5.000.000, perlindungan menyala |
+| Rani Puspita | Pengguna | `rani.puspita@example.test` | `rani-demo-2026` | *Mobile banking*. Saldo Rp 2.750.000, perlindungan mati, sudah punya riwayat |
+| Arif Nugroho | Admin peninjau | `arif.nugroho@example.test` | `arif-demo-2026` | *Penyelidik AI*, *Perlu diputuskan*, dan *Audit log* |
+
+- **Dua akun berdampingan:** sesi disimpan per tab browser, jadi pengguna dan admin bisa dibuka bersamaan di dua tab.
+- **Batas aksesnya dijaga server:** pengguna mendapat `403` di jalur admin, admin tidak bisa memindahkan uang pengguna, dan pengguna tidak bisa menyentuh transfer orang lain.
+- **Kata sandi** disimpan sebagai hash scrypt, dan sesi habis setelah 12 jam.
 
 ---
 
@@ -169,7 +178,8 @@ Jumlah soalnya kecil dan semuanya fiktif, jadi angka ini tidak menggambarkan aku
 - Sumber bukti pada MVP adalah 100% dataset sintetis terkurasi.
 - Nomor yang sengaja ditulis aneh di halaman (huruf O sebagai nol, angka dieja) belum dikenali agen.
 - Ini jeda, bukan larangan. Pengguna tetap bisa mengirim setelah jeda atau mematikan perlindungan kapan saja.
-- Belum ada login, dan belum ada jalur keberatan untuk pemilik rekening atau merchant.
+- Login ini untuk demo: belum ada pendaftaran, reset kata sandi, atau pembatasan percobaan masuk.
+- Belum ada jalur keberatan untuk pemilik rekening atau merchant.
 - Kontrak API lengkap terdokumentasi di [`API_CONTRACT.md`](API_CONTRACT.md).
 
 ---

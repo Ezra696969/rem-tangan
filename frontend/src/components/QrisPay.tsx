@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AgentTarget, Role } from "@/lib/types";
+import type { AgentTarget } from "@/lib/types";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { AmountField, Button, EmptyState, Field, inputCls } from "./ui";
@@ -33,8 +33,8 @@ function FakeQr({ seed, className }: { seed: string; className?: string }) {
 }
 
 /** Bayar QRIS: pilih contoh QR, isi nominal. Pengirimannya tetap lewat jalur transfer yang sama. */
-export default function QrisPay({ role, sending, disabled, error, onPay, onEdit }: {
-  role: Role; sending: boolean; disabled: boolean; error?: string;
+export default function QrisPay({ sending, disabled, error, onPay, onEdit }: {
+  sending: boolean; disabled: boolean; error?: string;
   onPay: (merchantId: string, amount: number, note: string) => void; onEdit: () => void;
 }) {
   const [merchants, setMerchants] = useState<AgentTarget[] | null>(null);
@@ -49,9 +49,9 @@ export default function QrisPay({ role, sending, disabled, error, onPay, onEdit 
 
   const load = useCallback(async () => {
     setLoadError(false);
-    try { setMerchants((await api.getSyntheticSources(role)).targets.filter(t => t.destination_type === "QRIS_MERCHANT")); }
+    try { setMerchants((await api.getSyntheticSources()).targets.filter(t => t.destination_type === "QRIS_MERCHANT")); }
     catch { setLoadError(true); }
-  }, [role]);
+  }, []);
   useEffect(() => { load(); }, [load]);
 
   useEffect(() => {

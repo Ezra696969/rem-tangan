@@ -1,4 +1,4 @@
-"""FastAPI application for REM TANGAN — all 16 contract endpoints."""
+"""FastAPI application for REM TANGAN — all contract endpoints."""
 from __future__ import annotations
 
 import json
@@ -12,10 +12,9 @@ from sqlalchemy.orm import Session
 
 from app import agent, config
 from app.agent import run_agent_evaluate
+from app.auth import bearer_token, current_user, log_in, log_out, require_admin, require_customer
 from app.agent_tools import HUMAN_DECIDED, destination_type, normalize_destination, page_age_days
 from app.db import (
-    DEMO_ACCOUNT_ID,
-    DEMO_USER_ID,
     Account,
     AgentProposal,
     AuditLog,
@@ -32,6 +31,7 @@ from app.db import (
     utcnow,
     write_audit,
 )
+from app.demo_users import DEMO_USERS
 from app.engine import (
     InsufficientFundsError,
     cancel_held_transaction,
@@ -51,12 +51,15 @@ from app.schemas import (
     CapabilitiesOut,
     CitationOut,
     DemoAccountCardOut,
+    DemoLoginOut,
     EvidenceDeleteResponse,
     EvidenceListResponse,
     EvidencePatchRequest,
     EvidencePatchResponse,
     EvidenceRecordOut,
     HealthResponse,
+    LoginRequest,
+    LoginResponse,
     MeAccountResponse,
     ProtectionOut,
     ProtectionUpdateRequest,
@@ -68,7 +71,6 @@ from app.schemas import (
     ReviewListResponse,
     ReviewResolveRequest,
     ReviewResolveResponse,
-    Role,
     SyntheticSourceOut,
     SyntheticSourcesResponse,
     TargetOut,
@@ -101,19 +103,12 @@ app.add_middleware(
 # --------------------------------------------------------------------------
 # Helpers
 # --------------------------------------------------------------------------
-def _demo_sender(db: Session):
-    user = db.query(User).filter_by(id=DEMO_USER_ID).first()
-    account = db.query(Account).filter_by(id=DEMO_ACCOUNT_ID).first()
-    protection = (
-        db.query(ProtectionSetting).filter_by(user_id=DEMO_USER_ID).first() if user else None
-    )
-    if user is None or account is None:
-        init_db_and_seed()
-        db.expire_all()
-        user = db.query(User).filter_by(id=DEMO_USER_ID).first()
-        account = db.query(Account).filter_by(id=DEMO_ACCOUNT_ID).first()
-        protection = db.query(ProtectionSetting).filter_by(user_id=DEMO_USER_ID).first()
-    return user, account, protection
+def _sender(db: Session, user: User) -> tuple[Account, ProtectionSetting | None]:
+    """Rekening dan perlindungan milik pengguna yang sedang masuk."""
+    account = db.query(Account).filter_by(user_id=user.id).first()
+    if account is None:
+        raise HTTPException(status_code=404, detail="Akun ini belum punya rekening.")
+    return account, db.query(ProtectionSetting).filter_by(user_id=user.id).first()
 
 
 def _account_out(account: Account) -> AccountOut:
@@ -263,6 +258,7 @@ def _review_out(db: Session, r: ReviewQueue) -> ReviewItemOut:
     evidence = None
     if r.evidence_id:
         evidence = db.query(EvidenceRecord).filter_by(id=r.evidence_id).first()
+    transaction = db.query(Transaction).filter_by(id=r.transaction_id).first() if r.transaction_id else None
     return ReviewItemOut(
         id=r.id,
         evidence_id=r.evidence_id,
@@ -276,6 +272,7 @@ def _review_out(db: Session, r: ReviewQueue) -> ReviewItemOut:
         updated_at=to_utc(r.updated_at),
         evidence_record=_evidence_out(evidence),
         proposal=_latest_proposal_out(db, r),
+        transaction=_txn_out(db, transaction) if transaction else None,
     )
 
 
@@ -300,11 +297,29 @@ def _capabilities() -> CapabilitiesOut:
     )
 
 
-def require_reviewer(x_demo_role: str | None = Header(default=None, alias="X-Demo-Role")) -> str:
-    role = (x_demo_role or "END_USER").upper()
-    if role not in (Role.REVIEWER.value, Role.ADMIN.value):
-        raise HTTPException(status_code=403, detail="Endpoint ini memerlukan peran REVIEWER atau ADMIN.")
-    return role
+# --------------------------------------------------------------------------
+# 0. Masuk dan keluar
+# --------------------------------------------------------------------------
+@app.get("/api/auth/demo-accounts", response_model=list[DemoLoginOut])
+def demo_accounts():
+    """Akun contoh untuk halaman masuk. Kata sandinya sengaja terbuka, isinya fiktif."""
+    return [DemoLoginOut(**{k: u[k] for k in DemoLoginOut.model_fields}) for u in DEMO_USERS]
+
+
+@app.post("/api/auth/login", response_model=LoginResponse)
+def login(body: LoginRequest, db: Session = Depends(get_db)):
+    result = log_in(db, body.email, body.password)
+    if result is None:
+        raise HTTPException(status_code=401, detail="Email atau kata sandinya salah.")
+    db.commit()
+    token, user = result
+    return LoginResponse(token=token, user=_user_out(user))
+
+
+@app.post("/api/auth/logout", status_code=204)
+def logout(token: str = Depends(bearer_token), db: Session = Depends(get_db)):
+    log_out(db, token)
+    db.commit()
 
 
 # --------------------------------------------------------------------------
@@ -325,8 +340,8 @@ def health():
 # 2. GET /api/me/account
 # --------------------------------------------------------------------------
 @app.get("/api/me/account", response_model=MeAccountResponse)
-def me_account(db: Session = Depends(get_db)):
-    user, account, protection = _demo_sender(db)
+def me_account(user: User = Depends(require_customer), db: Session = Depends(get_db)):
+    account, protection = _sender(db, user)
     txns = (
         db.query(Transaction)
         .filter_by(sender_account_id=account.id)
@@ -346,10 +361,10 @@ def me_account(db: Session = Depends(get_db)):
 # 3. PUT /api/me/protection
 # --------------------------------------------------------------------------
 @app.put("/api/me/protection", response_model=ProtectionOut)
-def update_protection(body: ProtectionUpdateRequest, db: Session = Depends(get_db)):
+def update_protection(body: ProtectionUpdateRequest, user: User = Depends(require_customer), db: Session = Depends(get_db)):
     if body.is_enabled and not body.consent_accepted:
         raise HTTPException(status_code=400, detail="consent_accepted harus true untuk mengaktifkan perlindungan.")
-    _user, _account, protection = _demo_sender(db)
+    account, protection = _sender(db, user)
     now = utcnow()
     protection.is_enabled = body.is_enabled
     protection.delay_seconds = body.delay_seconds
@@ -364,11 +379,11 @@ def update_protection(body: ProtectionUpdateRequest, db: Session = Depends(get_d
     write_audit(
         db,
         actor_type="USER",
-        actor_id=_user.id,
+        actor_id=user.id,
         action="PROTECTION_SETTINGS_UPDATED",
         entity_type="protection_setting",
         entity_id=protection.id,
-        account_number=_account.account_number,
+        account_number=account.account_number,
         details={
             "is_enabled": body.is_enabled,
             "delay_seconds": body.delay_seconds,
@@ -384,42 +399,37 @@ def update_protection(body: ProtectionUpdateRequest, db: Session = Depends(get_d
 # 4. POST /api/demo/reset-balance
 # --------------------------------------------------------------------------
 @app.post("/api/demo/reset-balance", response_model=ResetBalanceResponse)
-def reset_balance(reset_all: bool = Query(default=False), db: Session = Depends(get_db)):
+def reset_balance(reset_all: bool = Query(default=False), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Pengguna mengisi ulang saldonya sendiri. Reset penuh mengembalikan data semua akun."""
+    is_customer = user.role == "END_USER"
+    if not reset_all and not is_customer:
+        raise HTTPException(status_code=403, detail="Isi ulang saldo hanya untuk pengguna.")
     try:
-        _user, account, _protection = _demo_sender(db)
+        account = _sender(db, user)[0] if is_customer else None
         if reset_all:
             reset_all_demo(db)
-            write_audit(
-                db,
-                actor_type="USER",
-                actor_id=_user.id,
-                action="DEMO_RESET_ALL",
-                entity_type="account",
-                entity_id=account.id,
-                account_number=account.account_number,
-                details={"reset_all": True},
-            )
             message = "Demo direset penuh: saldo, bukti, antrean review, dan transaksi dikembalikan ke awal."
         else:
-            account.balance = 5_000_000
+            account.balance = next(u["account"]["balance"] for u in DEMO_USERS if u["id"] == user.id)
             account.updated_at = utcnow()
-            write_audit(
-                db,
-                actor_type="USER",
-                actor_id=_user.id,
-                action="DEMO_RESET_BALANCE",
-                entity_type="account",
-                entity_id=account.id,
-                account_number=account.account_number,
-                details={"reset_all": False},
-            )
-            message = "Saldo demo pengirim direset ke 5000000."
+            message = f"Saldo demo pengirim direset ke {account.balance}."
+        write_audit(
+            db,
+            actor_type="USER" if is_customer else "REVIEWER",
+            actor_id=user.id,
+            action="DEMO_RESET_ALL" if reset_all else "DEMO_RESET_BALANCE",
+            entity_type="account" if account else None,
+            entity_id=account.id if account else None,
+            account_number=account.account_number if account else None,
+            details={"reset_all": reset_all},
+        )
         db.commit()
-        db.refresh(account)
+        if account:
+            db.refresh(account)
     except Exception:
         db.rollback()
         raise
-    return ResetBalanceResponse(account=_account_out(account), message=message)
+    return ResetBalanceResponse(account=_account_out(account) if account else None, message=message)
 
 
 # --------------------------------------------------------------------------
@@ -429,9 +439,10 @@ def reset_balance(reset_all: bool = Query(default=False), db: Session = Depends(
 def create_transfer(
     body: TransferCreateRequest,
     idempotency_key_header: str | None = Header(default=None, alias="Idempotency-Key"),
+    user: User = Depends(require_customer),
     db: Session = Depends(get_db),
 ):
-    _user, account, protection = _demo_sender(db)
+    account, protection = _sender(db, user)
     idem = body.idempotency_key or idempotency_key_header
 
     def run() -> dict:
@@ -477,9 +488,9 @@ def create_transfer(
 # 6. POST /api/transfers/{id}/cancel
 # --------------------------------------------------------------------------
 @app.post("/api/transfers/{id}/cancel", response_model=CancelResponse)
-def cancel_transfer(id: str, db: Session = Depends(get_db)):
-    _user, account, _protection = _demo_sender(db)
-    txn = db.query(Transaction).filter_by(id=id).first()
+def cancel_transfer(id: str, user: User = Depends(require_customer), db: Session = Depends(get_db)):
+    account, _protection = _sender(db, user)
+    txn = db.query(Transaction).filter_by(id=id, sender_account_id=account.id).first()
     if txn is None:
         raise HTTPException(status_code=404, detail="Transaksi tidak ditemukan.")
     try:
@@ -496,9 +507,9 @@ def cancel_transfer(id: str, db: Session = Depends(get_db)):
 # 6b. POST /api/transfers/{id}/resume  (hanya setelah jedanya habis)
 # --------------------------------------------------------------------------
 @app.post("/api/transfers/{id}/resume", response_model=ResumeResponse)
-def resume_transfer(id: str, db: Session = Depends(get_db)):
-    _user, account, _protection = _demo_sender(db)
-    txn = db.query(Transaction).filter_by(id=id).first()
+def resume_transfer(id: str, user: User = Depends(require_customer), db: Session = Depends(get_db)):
+    account, _protection = _sender(db, user)
+    txn = db.query(Transaction).filter_by(id=id, sender_account_id=account.id).first()
     if txn is None:
         raise HTTPException(status_code=404, detail="Transaksi tidak ditemukan.")
     try:
@@ -515,9 +526,9 @@ def resume_transfer(id: str, db: Session = Depends(get_db)):
 # 7. POST /api/transfers/{id}/request-review
 # --------------------------------------------------------------------------
 @app.post("/api/transfers/{id}/request-review", response_model=RequestReviewResponse)
-def request_review(id: str, body: RequestReviewRequest | None = None, db: Session = Depends(get_db)):
-    _user, account, _protection = _demo_sender(db)
-    txn = db.query(Transaction).filter_by(id=id).first()
+def request_review(id: str, body: RequestReviewRequest | None = None, user: User = Depends(require_customer), db: Session = Depends(get_db)):
+    account, _protection = _sender(db, user)
+    txn = db.query(Transaction).filter_by(id=id, sender_account_id=account.id).first()
     if txn is None:
         raise HTTPException(status_code=404, detail="Transaksi tidak ditemukan.")
     try:
@@ -537,7 +548,7 @@ def request_review(id: str, body: RequestReviewRequest | None = None, db: Sessio
 # 8. GET /api/agent/synthetic-sources
 # --------------------------------------------------------------------------
 @app.get("/api/agent/synthetic-sources", response_model=SyntheticSourcesResponse)
-def synthetic_sources():
+def synthetic_sources(_user: User = Depends(current_user)):
     return SyntheticSourcesResponse(
         sources=[SyntheticSourceOut(**s) for s in SYNTHETIC_SOURCES],
         targets=[TargetOut(**t) for t in TARGETS],
@@ -549,7 +560,7 @@ def synthetic_sources():
 # 9. POST /api/agent/evaluate
 # --------------------------------------------------------------------------
 @app.post("/api/agent/evaluate", response_model=AgentEvaluateResponse)
-def agent_evaluate(body: dict, db: Session = Depends(get_db)):
+def agent_evaluate(body: dict, _admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     account_number = body.get("account_number")
     doc_id = body.get("doc_id")
     if not account_number and not doc_id:
@@ -569,8 +580,15 @@ def agent_evaluate(body: dict, db: Session = Depends(get_db)):
 # 10. GET /api/evidence
 # --------------------------------------------------------------------------
 @app.get("/api/evidence", response_model=EvidenceListResponse)
-def list_evidence(status: str | None = Query(default=None), account_number: str | None = Query(default=None), db: Session = Depends(get_db)):
+def list_evidence(status: str | None = Query(default=None), account_number: str | None = Query(default=None), user: User = Depends(current_user), db: Session = Depends(get_db)):
     q = db.query(EvidenceRecord)
+    if user.role == "END_USER":
+        # Pengguna hanya boleh melihat bukti yang menyangkut transfernya sendiri.
+        account, _protection = _sender(db, user)
+        own = db.query(Transaction.matched_evidence_id).filter(
+            Transaction.sender_account_id == account.id, Transaction.matched_evidence_id.is_not(None)
+        )
+        q = q.filter(EvidenceRecord.id.in_(own))
     if status:
         q = q.filter_by(status=status)
     if account_number:
@@ -580,10 +598,10 @@ def list_evidence(status: str | None = Query(default=None), account_number: str 
 
 
 # --------------------------------------------------------------------------
-# 11. PATCH /api/evidence/{id}  (REVIEWER/ADMIN)
+# 11. PATCH /api/evidence/{id}  (admin)
 # --------------------------------------------------------------------------
 @app.patch("/api/evidence/{id}", response_model=EvidencePatchResponse)
-def patch_evidence(id: str, body: EvidencePatchRequest, role: str = Depends(require_reviewer), db: Session = Depends(get_db)):
+def patch_evidence(id: str, body: EvidencePatchRequest, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     item = db.query(EvidenceRecord).filter_by(id=id).first()
     if item is None:
         raise HTTPException(status_code=404, detail="Evidence tidak ditemukan.")
@@ -597,6 +615,7 @@ def patch_evidence(id: str, body: EvidencePatchRequest, role: str = Depends(requ
     write_audit(
         db,
         actor_type="REVIEWER",
+        actor_id=admin.id,
         action="EVIDENCE_UPDATED",
         entity_type="evidence_record",
         entity_id=item.id,
@@ -609,10 +628,10 @@ def patch_evidence(id: str, body: EvidencePatchRequest, role: str = Depends(requ
 
 
 # --------------------------------------------------------------------------
-# 12. DELETE /api/evidence/{id}  (REVIEWER/ADMIN)
+# 12. DELETE /api/evidence/{id}  (admin)
 # --------------------------------------------------------------------------
 @app.delete("/api/evidence/{id}", response_model=EvidenceDeleteResponse)
-def delete_evidence(id: str, reason: str | None = Query(default=None), role: str = Depends(require_reviewer), db: Session = Depends(get_db)):
+def delete_evidence(id: str, reason: str | None = Query(default=None), admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     item = db.query(EvidenceRecord).filter_by(id=id).first()
     if item is None:
         raise HTTPException(status_code=404, detail="Evidence tidak ditemukan.")
@@ -620,6 +639,7 @@ def delete_evidence(id: str, reason: str | None = Query(default=None), role: str
     write_audit(
         db,
         actor_type="REVIEWER",
+        actor_id=admin.id,
         action="EVIDENCE_DELETED",
         entity_type="evidence_record",
         entity_id=item.id,
@@ -635,7 +655,7 @@ def delete_evidence(id: str, reason: str | None = Query(default=None), role: str
 # 13. GET /api/reviews
 # --------------------------------------------------------------------------
 @app.get("/api/reviews", response_model=ReviewListResponse)
-def list_reviews(status: str | None = Query(default=None), db: Session = Depends(get_db)):
+def list_reviews(status: str | None = Query(default=None), _admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     q = db.query(ReviewQueue)
     if status:
         q = q.filter_by(status=status)
@@ -644,10 +664,10 @@ def list_reviews(status: str | None = Query(default=None), db: Session = Depends
 
 
 # --------------------------------------------------------------------------
-# 14. POST /api/reviews/{id}/resolve  (REVIEWER/ADMIN)
+# 14. POST /api/reviews/{id}/resolve  (admin)
 # --------------------------------------------------------------------------
 @app.post("/api/reviews/{id}/resolve", response_model=ReviewResolveResponse)
-def resolve_review(id: str, body: ReviewResolveRequest, role: str = Depends(require_reviewer), db: Session = Depends(get_db)):
+def resolve_review(id: str, body: ReviewResolveRequest, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     review = db.query(ReviewQueue).filter_by(id=id).first()
     if review is None:
         raise HTTPException(status_code=404, detail="Review tidak ditemukan.")
@@ -697,6 +717,7 @@ def resolve_review(id: str, body: ReviewResolveRequest, role: str = Depends(requ
             db.add(
                 AuditLog(
                     actor_type="REVIEWER",
+                    actor_id=admin.id,
                     action="REVIEW_RECHECK_REQUESTED",
                     entity_type="review_queue",
                     entity_id=review.id,
@@ -729,6 +750,7 @@ def resolve_review(id: str, body: ReviewResolveRequest, role: str = Depends(requ
         write_audit(
             db,
             actor_type="REVIEWER",
+            actor_id=admin.id,
             action="REVIEW_RESOLVED",
             entity_type="review_queue",
             entity_id=review.id,
@@ -763,6 +785,7 @@ def list_audit_logs(
     action: str | None = Query(default=None),
     account_number: str | None = Query(default=None),
     limit: int = Query(default=100),
+    _admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
     q = db.query(AuditLog)

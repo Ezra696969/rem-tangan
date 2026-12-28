@@ -2,10 +2,9 @@
 import { useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import type { AgentProposal, Citation } from "@/lib/types";
-import { destinationLabel, verdictLabel, verdictTone } from "@/lib/format";
-import { Note, Status } from "./ui";
+import { Note } from "./ui";
 
-/** Isi halaman dengan kutipan AI disorot, supaya bisa dicek langsung di konteksnya. */
+/** Isi halaman dengan kutipan AI disorot, supaya bisa dicek langsung dalam konteksnya. */
 function HighlightedPage({ text, quote }: { text: string; quote: string }) {
   const pattern = quote.trim().split(/\s+/).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
   const match = new RegExp(pattern, "i").exec(text);
@@ -14,7 +13,7 @@ function HighlightedPage({ text, quote }: { text: string; quote: string }) {
   return (
     <>
       {text.slice(0, match.index)}
-      <mark className="rounded-[4px] bg-mark px-1 font-medium text-ink">{match[0]}</mark>
+      <mark className="rounded-[3px] bg-mark px-1 font-medium text-ink">{match[0]}</mark>
       {text.slice(end)}
     </>
   );
@@ -22,20 +21,29 @@ function HighlightedPage({ text, quote }: { text: string; quote: string }) {
 
 function CitationItem({ citation }: { citation: Citation }) {
   const [open, setOpen] = useState(false);
+  const title = citation.title ?? "Halaman contoh";
   return (
     <li className="py-3 first:pt-1 last:pb-0">
-      <blockquote className="break-words text-[13.5px] font-medium text-ink">“{citation.quote}”</blockquote>
-      <p className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[12.5px] text-ink-3">
-        <span className="min-w-0 break-words">{citation.title ?? "Halaman contoh"}, <span className="font-mono">{citation.doc_id}</span>{citation.age_days != null && `, umur ${citation.age_days} hari`}</span>
+      <blockquote className="break-words text-[14px] font-medium leading-6 text-ink">“{citation.quote}”</blockquote>
+      <p className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px] text-ink-2">
+        <span className="min-w-0 break-words">
+          {title}
+          {citation.age_days != null && `, ${citation.age_days === 0 ? "hari ini" : `${citation.age_days} hari lalu`}`}
+        </span>
         {citation.page_text && (
-          <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} aria-label={`${open ? "Tutup" : "Buka"} halaman ${citation.doc_id}`}
-            className="font-semibold text-accent underline decoration-accent-line underline-offset-4 hover:decoration-accent">
-            {open ? "Tutup halaman" : "Buka halaman"}
+          <button
+            type="button"
+            onClick={() => setOpen(v => !v)}
+            aria-expanded={open}
+            aria-label={`${open ? "Tutup" : "Lihat"} halaman ${title}`}
+            className="font-semibold text-ink underline decoration-[1.5px] decoration-ink-3 underline-offset-4 hover:decoration-ink hover:text-ink-hover"
+          >
+            {open ? "Tutup" : "Lihat halaman"}
           </button>
         )}
       </p>
       {open && citation.page_text && (
-        <div className="mt-2.5 whitespace-pre-wrap break-words rounded-xl bg-surface-tint p-3.5 text-[12.5px] leading-5 text-ink-2">
+        <div className="mt-2.5 whitespace-pre-wrap break-words rounded-lg border border-line bg-surface-tint px-4 py-3 text-[13px] leading-5 text-ink-2">
           <HighlightedPage text={citation.page_text} quote={citation.quote} />
         </div>
       )}
@@ -43,25 +51,28 @@ function CitationItem({ citation }: { citation: Citation }) {
   );
 }
 
-const AUTHOR: Record<string, string> = { gemini: "Alasan AI", "local-demo": "Alasan mode cadangan, tanpa AI", seed: "Catatan data awal" };
-
-/** Satu usulan: tujuan uang, penilaian, alasan, dan kutipan pendukungnya. */
+/** Alasan dari AI beserta kutipan pendukungnya. */
 export default function ProposalView({ proposal }: { proposal: AgentProposal }) {
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <h3 className="break-all font-mono text-[17px] font-bold leading-6 text-ink">{proposal.destination}</h3>
-        <Status tone={verdictTone[proposal.verdict]}>{verdictLabel[proposal.verdict]}</Status>
-      </div>
-      <p className="mt-1 break-words text-[13px] text-ink-2">{destinationLabel[proposal.destination_type]}{proposal.holder_name && ` atas nama ${proposal.holder_name}`}</p>
-      <p className="mt-4 text-[12.5px] font-medium text-ink-3">{AUTHOR[proposal.run_mode] ?? "Alasan"}</p>
-      <p className="mt-1 max-w-[70ch] break-words text-[14px] leading-[21px] text-ink">{proposal.reasoning}</p>
-      {proposal.downgrade_reason && <Note tone="hold" icon={<TriangleAlert className="h-4 w-4" />} className="mt-4">{proposal.downgrade_reason}</Note>}
+      <p className="mt-2 max-w-[65ch] break-words text-[14.5px] leading-6 text-ink">{proposal.reasoning}</p>
+      {proposal.run_mode === "local-demo" && (
+        <Note tone="bad" icon={<TriangleAlert className="h-4 w-4" />} className="mt-4">
+          Hasil ini dibuat tanpa AI (mode cadangan berbasis kata kunci), jadi lebih mudah keliru. Periksa kutipannya baik-baik.
+        </Note>
+      )}
+      {proposal.downgrade_reason && (
+        <p className="mt-2.5 max-w-[65ch] break-words rounded-md border border-line bg-surface-tint px-3 py-2 text-[13px] text-ink-2">
+          {proposal.downgrade_reason}
+        </p>
+      )}
       {proposal.citations.length > 0 && (
-        <>
-          <p className="mt-5 text-[12.5px] font-medium text-ink-3">Kutipan pendukung</p>
-          <ul className="mt-1.5 divide-y divide-line-subtle">{proposal.citations.map((c, i) => <CitationItem key={`${c.doc_id}-${i}`} citation={c} />)}</ul>
-        </>
+        <div className="mt-5 border-t border-line-subtle pt-4">
+          <p className="eyebrow text-ink-3">Kutipan bukti</p>
+          <ul aria-label="Kutipan bukti" className="mt-2 divide-y divide-line-subtle">
+            {proposal.citations.map((c, i) => <CitationItem key={`${c.doc_id}-${i}`} citation={c} />)}
+          </ul>
+        </div>
       )}
     </div>
   );

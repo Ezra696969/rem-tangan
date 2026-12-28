@@ -124,6 +124,7 @@ const BUTTON = {
   danger: "border-[1.5px] border-bad bg-surface text-bad hover:bg-bad-soft",
   dangerSolid: "border-[1.5px] border-bad bg-bad text-white hover:bg-bad-hover",
   quiet: "text-ink-2 hover:bg-raised hover:text-ink",
+  link: "min-h-0 px-0 py-0 font-semibold text-ink underline decoration-[1.5px] decoration-ink-3 underline-offset-4 hover:decoration-ink hover:text-ink-hover active:scale-100",
   consoleSolid: "border-[1.5px] border-console-ink bg-console-ink text-[#14181d] hover:bg-white",
   console: "border-[1.5px] border-console-line text-console-ink hover:border-console-ink hover:bg-console-2",
 } as const;
@@ -133,7 +134,9 @@ export function Button({ variant = "secondary", size = "md", className, ...props
     <button type="button" {...props}
       className={cn(
         "inline-flex flex-none items-center justify-center gap-2 rounded-lg font-bold transition-[background-color,color,border-color,transform] duration-150 ease-out active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100",
-        size === "sm" ? "min-h-9 px-3 text-[13px]" : size === "lg" ? "min-h-12 px-5 text-[15px]" : "min-h-10 px-4 text-[14px]",
+        variant === "link"
+          ? "text-[14px]"
+          : size === "sm" ? "min-h-9 px-3 text-[13px]" : size === "lg" ? "min-h-12 px-5 text-[15px]" : "min-h-10 px-4 text-[14px]",
         BUTTON[variant], className,
       )} />
   );

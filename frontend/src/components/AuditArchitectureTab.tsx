@@ -1,17 +1,17 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { Bot, ChevronDown, Cog, User, UserCheck } from "lucide-react";
-import type { AuditLog, Role } from "@/lib/types";
+import type { AuditLog } from "@/lib/types";
 import { api, ApiError } from "@/lib/api";
 import { actorLabel, formatDateTime, type Tone } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Button, EmptyState, Field, IconTile, JsonView, Panel, PanelHeader, inputCls } from "./ui";
 
 const DUTIES: { who: string; tone: Tone; icon: typeof Bot; does: string; limit: string }[] = [
-  { who: "AI Evidence Agent", tone: "info", icon: Bot, does: "Membaca halaman contoh, lalu mengusulkan tujuan yang dicurigai beserta kutipannya.", limit: "Tidak bisa menahan transfer atau menyentuh saldo." },
-  { who: "Peninjau", tone: "wait", icon: UserCheck, does: "Menyetujui, menolak, atau meminta cek ulang.", limit: "Setiap keputusan wajib punya alasan." },
-  { who: "Sistem transfer", tone: "ok", icon: Cog, does: "Menahan transfer kalau ada bukti kuat yang masih berlaku.", limit: "Tidak memakai AI. Bukti belum pasti atau kedaluwarsa tidak menahan uang." },
-  { who: "Pengguna", tone: "neutral", icon: User, does: "Menyalakan perlindungan. Saat ditahan: menunggu jeda lalu tetap kirim, batal, atau minta tinjau.", limit: "Tidak bisa mengubah bukti atau melewati jeda." },
+  { who: "Penyelidik AI", tone: "info", icon: Bot, does: "Membaca halaman contoh, lalu mengusulkan tujuan yang dicurigai beserta kutipannya.", limit: "Tidak bisa menahan transfer atau menyentuh saldo." },
+  { who: "Peninjau", tone: "wait", icon: UserCheck, does: "Memilih Tahan, Jangan tahan, atau Cek ulang.", limit: "Setiap keputusan wajib disertai alasan." },
+  { who: "Sistem transfer", tone: "ok", icon: Cog, does: "Menahan transfer kalau ada bukti kuat yang masih berlaku.", limit: "Berjalan otomatis tanpa AI. Bukti belum pasti atau kedaluwarsa tidak menahan uang." },
+  { who: "Pengguna", tone: "neutral", icon: User, does: "Menyalakan perlindungan sendiri. Saat ditahan, bisa menunggu jeda lalu kirim, membatalkan, atau minta ditinjau.", limit: "Tidak bisa mengubah bukti atau melewati jeda." },
 ];
 const ACTOR_STYLE: Record<string, { tone: Tone; icon: typeof Bot }> = {
   AI_AGENT: { tone: "info", icon: Bot },
@@ -20,7 +20,7 @@ const ACTOR_STYLE: Record<string, { tone: Tone; icon: typeof Bot }> = {
   USER: { tone: "neutral", icon: User },
 };
 const LIMITS = [
-  "Semua rekening, nama, dan halaman di sini buatan.",
+  "Semua rekening, nama, dan halaman di sini fiktif.",
   "Tujuan tanpa bukti belum tentu aman.",
   "Ini jeda sukarela, bukan terapi kecanduan dan bukan pengganti psikolog.",
   "Uang yang ditahan tidak pernah terkirim sendiri, dan menekan tombol dua kali tidak memotong saldo dua kali.",
@@ -52,7 +52,7 @@ function actionLabel(log: AuditLog) {
   return log.merchant_name ? label.replace(/^Transfer/, "Pembayaran") : label;
 }
 
-export default function AuditArchitectureTab({ role, notify, refreshKey }: { role: Role; notify: (m: string, ok?: boolean) => void; refreshKey: number }) {
+export default function AuditArchitectureTab({ notify, refreshKey }: { notify: (m: string, ok?: boolean) => void; refreshKey: number }) {
   const [items, setItems] = useState<AuditLog[]>([]);
   const [actor, setActor] = useState("");
   const [action, setAction] = useState("");
@@ -63,10 +63,10 @@ export default function AuditArchitectureTab({ role, notify, refreshKey }: { rol
 
   const load = useCallback(async () => {
     setLoading(true);
-    try { setItems((await api.getAuditLogs({ actor_type: actor, action, account_number: account, limit: 100 }, role)).items); }
+    try { setItems((await api.getAuditLogs({ actor_type: actor, action, account_number: account, limit: 100 })).items); }
     catch (e) { notify(e instanceof ApiError ? e.message : "Audit log gagal dimuat. Coba lagi.", false); }
     finally { setLoading(false); }
-  }, [actor, action, account, role, notify]);
+  }, [actor, action, account, notify]);
   useEffect(() => { load(); }, [load, refreshKey]);
 
   const filtered = !!(actor || action || account);
@@ -83,7 +83,7 @@ export default function AuditArchitectureTab({ role, notify, refreshKey }: { rol
               <div key={d.who} className={cn("flex items-start gap-3 py-4", idx >= 2 && "sm:border-t sm:border-line-subtle")}>
                 <IconTile tone={d.tone}><Icon className="h-[18px] w-[18px]" /></IconTile>
                 <div className="min-w-0 flex-1">
-                  <h3 className="font-semibold text-ink">{d.who}</h3>
+                  <h3 className="font-display text-[18px] leading-6 text-ink">{d.who}</h3>
                   <p className="mt-0.5 text-[13px] text-ink">{d.does}</p>
                   <p className="mt-0.5 text-[12.5px] text-ink-3">{d.limit}</p>
                 </div>
@@ -91,8 +91,8 @@ export default function AuditArchitectureTab({ role, notify, refreshKey }: { rol
             );
           })}
         </div>
-        <h3 className="mt-5 border-t border-line-subtle pt-5 text-[13px] font-semibold text-ink">Batas demo ini</h3>
-        <ul className="mt-2 grid list-disc gap-x-10 gap-y-1.5 ps-5 text-[13px] text-ink-2 marker:text-accent md:grid-cols-2">{LIMITS.map(l => <li key={l}>{l}</li>)}</ul>
+        <h3 className="mt-5 border-t border-line-subtle pt-5 font-display text-[17px] leading-6 text-ink">Batas simulasi ini</h3>
+        <ul className="mt-2 grid list-disc gap-x-10 gap-y-1.5 ps-5 text-[13px] text-ink-2 marker:text-ink-2 md:grid-cols-2">{LIMITS.map(l => <li key={l}>{l}</li>)}</ul>
       </Panel>
 
       <Panel>
@@ -106,7 +106,7 @@ export default function AuditArchitectureTab({ role, notify, refreshKey }: { rol
 
         {items.length === 0 ? (loading ? <p className="text-ink-2">Memuat catatan…</p> : (
           <EmptyState title={filtered ? "Tidak ada catatan yang cocok" : "Belum ada catatan"} action={filtered && <Button size="sm" variant="soft" onClick={clear}>Hapus saringan</Button>}>
-            {filtered ? "Coba saringan lain. Nomor tujuan harus ditulis lengkap." : "Catatan muncul setelah ada transfer, penyelidikan, atau keputusan."}
+            {filtered ? "Coba saringan lain. Nomor tujuan perlu ditulis lengkap." : "Catatan akan muncul setelah ada transfer, penyelidikan, atau keputusan."}
           </EmptyState>
         )) : (
           <ul className="-my-2 divide-y divide-line-subtle" aria-busy={loading}>
@@ -117,8 +117,8 @@ export default function AuditArchitectureTab({ role, notify, refreshKey }: { rol
               return (
                 <li key={log.id}>
                   <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : log.id)}
-                    className="grid w-full grid-cols-[auto_minmax(0,1fr)_16px] items-center gap-x-3 gap-y-0.5 rounded-xl px-2 py-3 text-start transition-colors hover:bg-surface-tint md:grid-cols-[auto_164px_minmax(0,1fr)_168px_16px]">
-                    <IconTile tone={style.tone} className="h-8 w-8 rounded-lg"><Icon className="h-4 w-4" /></IconTile>
+                    className="grid w-full grid-cols-[auto_minmax(0,1fr)_16px] items-center gap-x-3 gap-y-0.5 rounded-lg px-2 py-3 text-start transition-colors hover:bg-surface-tint md:grid-cols-[auto_164px_minmax(0,1fr)_168px_16px]">
+                    <IconTile tone={style.tone} className="h-8 w-8 rounded-md"><Icon className="h-4 w-4" /></IconTile>
                     <span className="col-start-2 row-start-2 text-[12px] text-ink-3 md:col-start-2 md:row-start-1">{formatDateTime(log.created_at, true)}</span>
                     <span className="col-start-2 row-start-1 min-w-0 md:col-start-3">
                       <span className="break-words font-semibold text-ink">{actionLabel(log)}</span>
