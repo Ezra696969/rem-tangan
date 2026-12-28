@@ -1,13 +1,150 @@
 @import "tailwindcss";
 
 /*
- * Arah visual: papan rambu stasiun (hitam, putih hangat, satu kuning keselamatan).
- * Barlow untuk teks, Barlow Condensed untuk judul seperti papan nama stasiun.
- * Kuning (#ffd200) DIKUNCI hanya untuk satu arti: transaksi sedang ditahan (HELD) / tuas rem.
- * Tidak ada garis, strip, atau ornamen kuning. Kuning hanya muncul sebagai status.
- * Warna jalur 1 sampai 4 hanya identitas menu, tidak pernah status.
+ * Dua tema dalam satu aplikasi supaya tim bisa beralih antara VERSI PR#2 dan VERSI REVISI
+ * langsung dari bilah atas, tanpa konflik CSS atau kehilangan sesi login.
  */
 :root {
+  --bar-h: 44px;
+}
+
+/* ===========================
+ * TEMA 1: VERSI PR#2 (biru fintech + gradien atas mint-biru)
+ * =========================== */
+:root[data-ui="pr2"] {
+  color-scheme: light;
+  --page: #ffffff;
+  --wash: linear-gradient(100deg, #d9f5b8, #a9ecd0 35%, #a8e2fb 68%, #bfd0ff);
+  --surface: #ffffff;
+  --surface-tint: #f8faff;
+  --raised: #e7ecf5;
+  --line: #dde3ee;
+  --line-subtle: #e9eef6;
+  --control: #7e8799;
+
+  --ink: #1b2230;
+  --ink-2: #4f5768;
+  --ink-3: #5b6477;
+  --ink-hover: #0f172a;
+  --mark: #d6e3ff;
+
+  --accent: #1d4ed8;
+  --accent-hover: #1844c2;
+  --accent-pressed: #113bb9;
+  --accent-soft: #eff4ff;
+  --accent-soft-2: #e2ecff;
+  --accent-line: #bdd2ff;
+  --on-accent: #ffffff;
+
+  --brake: #f5a80c;
+  --brake-ink: #845d00;
+  --brake-soft: #fef3c7;
+  --brake-line: #f4d38a;
+
+  --ok: #007b36;
+  --ok-soft: #ebf7ed;
+  --ok-line: #b2e7bc;
+
+  --bad: #c72f2c;
+  --bad-hover: #a82321;
+  --bad-soft: #fff1ef;
+  --bad-line: #ffc4bc;
+
+  --info: #0070a6;
+  --info-soft: #eaf6ff;
+  --info-line: #b5e0ff;
+
+  --console: #0f1f45;
+  --console-2: #182c5e;
+  --console-line: #2d447d;
+  --console-ink: #f4f7ff;
+  --console-ink-2: #bac8ea;
+
+  --route-1: #1d4ed8;
+  --route-2: #1d4ed8;
+  --route-3: #1d4ed8;
+  --route-4: #1d4ed8;
+
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 4px 14px rgb(29 78 216 / 0.05);
+  --shadow-card-lg: 0 2px 6px rgb(15 23 42 / 0.05), 0 16px 36px rgb(15 31 69 / 0.10);
+  --shadow-control: 0 1px 2px rgb(15 23 42 / 0.07);
+
+  --app-font-sans: var(--font-jakarta), ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --app-font-display: var(--font-jakarta), ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --app-font-size: 14px;
+  --app-font-weight: 400;
+  --app-line-height: 20px;
+  --app-selection-bg: var(--accent);
+  --app-selection-fg: var(--on-accent);
+  --app-caret: var(--accent);
+  --app-focus: var(--accent);
+  --app-backdrop: rgb(15 23 42 / 0.52);
+
+  --ui-radius-md: 0.375rem;
+  --ui-radius-lg: 0.5rem;
+  --ui-radius-xl: 0.75rem;
+  --ui-radius-2xl: 1rem;
+  --ui-radius-3xl: 1.5rem;
+}
+
+:root[data-ui="pr2"][data-theme="dark"] {
+  color-scheme: dark;
+  --page: #111318;
+  --wash: linear-gradient(100deg, #26351a, #17382c 35%, #143445 68%, #1f2a50);
+  --surface: #181b22;
+  --surface-tint: #1d212b;
+  --raised: #222631;
+  --line: #2c3240;
+  --line-subtle: #242936;
+  --control: #6c7689;
+
+  --ink: #e8ecf4;
+  --ink-2: #a8b2c5;
+  --ink-3: #8c96aa;
+  --ink-hover: #ffffff;
+  --mark: #203667;
+
+  --accent: #5b8dff;
+  --accent-hover: #739eff;
+  --accent-pressed: #477dff;
+  --accent-soft: #1c2740;
+  --accent-soft-2: #1e2f53;
+  --accent-line: #2f4d91;
+  --on-accent: #091124;
+
+  --brake: #f5a80c;
+  --brake-ink: #fecf7f;
+  --brake-soft: #2f2618;
+  --brake-line: #5f4306;
+
+  --ok: #47c26c;
+  --ok-soft: #152b1c;
+  --ok-line: #235833;
+
+  --bad: #ff8c80;
+  --bad-hover: #ffaaa1;
+  --bad-soft: #331e1c;
+  --bad-line: #6b2f2a;
+
+  --info: #4dbfff;
+  --info-soft: #0d2638;
+  --info-line: #184c70;
+
+  --console: #0b142c;
+  --console-2: #142246;
+  --console-line: #2a3e73;
+  --console-ink: #f4f7ff;
+  --console-ink-2: #b4c3e6;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.32), 0 6px 18px rgb(0 0 0 / 0.24);
+  --shadow-card-lg: 0 4px 12px rgb(0 0 0 / 0.42), 0 20px 44px rgb(0 0 0 / 0.38);
+  --shadow-control: 0 1px 3px rgb(0 0 0 / 0.35);
+}
+
+/* ===========================
+ * TEMA 2: VERSI REVISI (papan rambu stasiun: hitam, putih hangat, kuning khusus HELD)
+ * =========================== */
+:root[data-ui="revisi"] {
   color-scheme: light;
   --page: #eeede5;
   --surface: #ffffff;
@@ -23,7 +160,6 @@
   --ink-hover: #000000;
   --mark: #dedbcd;
 
-  /* Aksi utama: tinta hitam seperti papan rambu */
   --accent: #14181d;
   --accent-hover: #2a3037;
   --accent-pressed: #000000;
@@ -32,7 +168,6 @@
   --accent-line: #bcb8a5;
   --on-accent: #ffffff;
 
-  /* Brake: KHUSUS untuk HELD / tuas rem */
   --brake: #ffd200;
   --brake-ink: #6b5200;
   --brake-soft: #fff4bd;
@@ -51,26 +186,40 @@
   --info-soft: #e4eef9;
   --info-line: #a9c7e8;
 
-  /* Rel menu dan kepala ponsel: hitam papan */
   --console: #14181d;
   --console-2: #222830;
   --console-line: #3a424c;
   --console-ink: #f6f5ef;
   --console-ink-2: #b9bec4;
 
-  /* Warna jalur (identitas menu saja) */
   --route-1: #c8202f;
   --route-2: #1f5fa8;
   --route-3: #2a8a4a;
   --route-4: #e07a1f;
 
-  /* Tanpa bayangan lembut: kedalaman dari garis tegas */
   --shadow-card: 0 1px 0 rgb(16 18 20 / 0.05);
   --shadow-card-lg: 0 30px 60px -30px rgb(16 18 20 / 0.5);
   --shadow-control: none;
+
+  --app-font-sans: var(--font-barlow), ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --app-font-display: var(--font-barlow-condensed), var(--font-barlow), ui-sans-serif, system-ui, sans-serif;
+  --app-font-size: 15px;
+  --app-font-weight: 500;
+  --app-line-height: 21px;
+  --app-selection-bg: var(--ink);
+  --app-selection-fg: var(--page);
+  --app-caret: var(--ink);
+  --app-focus: var(--info);
+  --app-backdrop: rgb(16 18 20 / 0.6);
+
+  --ui-radius-md: 4px;
+  --ui-radius-lg: 6px;
+  --ui-radius-xl: 8px;
+  --ui-radius-2xl: 8px;
+  --ui-radius-3xl: 12px;
 }
 
-:root[data-theme="dark"] {
+:root[data-ui="revisi"][data-theme="dark"] {
   color-scheme: dark;
   --page: #12151a;
   --surface: #171a1f;
@@ -175,29 +324,28 @@
   --color-route-3: var(--route-3);
   --color-route-4: var(--route-4);
 
-  --font-sans: var(--font-barlow), ui-sans-serif, system-ui, "Segoe UI", sans-serif;
-  --font-display: var(--font-barlow-condensed), var(--font-barlow), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--app-font-sans);
+  --font-display: var(--app-font-display);
   --font-mono: var(--font-geist-mono), ui-monospace, Consolas, monospace;
 
-  /* Sudut tegas seperti papan rambu, bukan kapsul lembut */
-  --radius-md: 4px;
-  --radius-lg: 6px;
-  --radius-xl: 8px;
-  --radius-2xl: 8px;
-  --radius-3xl: 12px;
+  --radius-md: var(--ui-radius-md);
+  --radius-lg: var(--ui-radius-lg);
+  --radius-xl: var(--ui-radius-xl);
+  --radius-2xl: var(--ui-radius-2xl);
+  --radius-3xl: var(--ui-radius-3xl);
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @layer base {
-  html { background: var(--page); scroll-padding-block-start: 84px; }
+  html { background: var(--page); scroll-padding-block-start: calc(var(--bar-h) + 40px); }
   body {
     background: var(--page);
     color: var(--ink);
-    font-family: var(--font-sans);
-    font-size: 15px;
-    font-weight: 500;
-    line-height: 21px;
+    font-family: var(--app-font-sans);
+    font-size: var(--app-font-size);
+    font-weight: var(--app-font-weight);
+    line-height: var(--app-line-height);
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
     transition: background-color 180ms ease, color 180ms ease;
@@ -207,36 +355,47 @@
   button:disabled { cursor: not-allowed; }
   h1, h2, h3 { text-wrap: balance; }
   p { text-wrap: pretty; }
-  ::selection { background: var(--ink); color: var(--page); }
-  input, textarea { caret-color: var(--ink); }
-  :focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+  ::selection { background: var(--app-selection-bg); color: var(--app-selection-fg); }
+  input, textarea { caret-color: var(--app-caret); }
+  :focus-visible { outline: 2px solid var(--app-focus); outline-offset: 2px; }
   .on-console :focus-visible { outline-color: var(--console-ink); }
   [tabindex="-1"]:focus { outline: none; }
   * { scrollbar-width: thin; scrollbar-color: var(--control) transparent; }
   .lucide { stroke-width: 1.75; }
 }
 
-/* Judul gaya papan nama stasiun */
-.font-display { font-family: var(--font-display); text-transform: uppercase; letter-spacing: 0.02em; font-weight: 700; }
-.eyebrow { font-family: var(--font-display); text-transform: uppercase; letter-spacing: 0.16em; font-weight: 600; font-size: 12px; }
+/* Khusus revisi: papan nama stasiun */
+:root[data-ui="revisi"] .font-display { font-family: var(--font-barlow-condensed), var(--font-barlow), sans-serif; text-transform: uppercase; letter-spacing: 0.02em; font-weight: 700; }
+:root[data-ui="revisi"] .eyebrow { font-family: var(--font-barlow-condensed), var(--font-barlow), sans-serif; text-transform: uppercase; letter-spacing: 0.16em; font-weight: 600; font-size: 12px; }
 
 .shadow-card { box-shadow: var(--shadow-card); }
 .shadow-card-lg { box-shadow: var(--shadow-card-lg); }
 .shadow-ctrl { box-shadow: var(--shadow-control); }
 
-/* Dialog bawaan browser: fokus terkunci dan Escape sudah diurus */
+/* Khusus PR #2: gradasi atas lembut */
+:root[data-ui="pr2"] .wash { position: relative; isolation: isolate; }
+:root[data-ui="pr2"] .wash::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 330px;
+  background: var(--wash);
+  -webkit-mask: linear-gradient(#000 25%, transparent);
+  mask: linear-gradient(#000 25%, transparent);
+  pointer-events: none;
+}
+
 dialog { opacity: 1; transition: opacity 200ms var(--ease-out), transform 220ms var(--ease-out); }
-dialog::backdrop { background: rgb(16 18 20 / 0.6); }
+dialog::backdrop { background: var(--app-backdrop); }
+:root[data-ui="pr2"] dialog::backdrop { backdrop-filter: blur(2px); }
 @starting-style { dialog[open] { opacity: 0; transform: translateY(8px) scale(0.98); } }
 
-/* Tuas rem ditarik satu kali saat transfer ditahan. */
 .lever { transform-origin: 74px 168px; transition: transform 520ms var(--ease-out); }
-
 .fade-in { animation: fade-in 240ms var(--ease-out) backwards; }
 @keyframes fade-in { from { opacity: 0; transform: translateY(6px); } }
 @keyframes fade-only { from { opacity: 0; } }
 
-/* Sembunyikan dev badge Next.js saat presentasi/demo */
 nextjs-portal, [data-nextjs-dialog-overlay], #__next-build-watcher { display: none !important; }
 
 @media (prefers-reduced-motion: reduce) {

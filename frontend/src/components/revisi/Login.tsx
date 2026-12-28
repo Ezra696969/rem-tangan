@@ -53,7 +53,7 @@ export default function Login({ expired, theme, onToggleTheme, onLogin }: {
   }
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-page">
+    <div className="flex min-h-[calc(100dvh-var(--bar-h))] flex-col bg-page">
       <header className="on-console bg-console text-console-ink">
         <div className="mx-auto flex w-full max-w-[1040px] items-center gap-3 px-4 py-3.5 sm:px-8">
           <BrakeMark className="h-8 w-8 flex-none" />

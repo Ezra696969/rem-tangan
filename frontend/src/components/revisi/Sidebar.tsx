@@ -60,7 +60,7 @@ export default function Sidebar({ tabs, tab, onTab, pendingCount, collapsed, can
 }) {
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   return (
-    <aside className="on-console sticky top-0 hidden h-[100dvh] flex-col bg-console p-3.5 text-console-ink md:flex">
+    <aside className="on-console sticky top-[var(--bar-h)] hidden h-[calc(100dvh-var(--bar-h))] flex-col bg-console p-3.5 text-console-ink md:flex">
       <div className={cn("mb-7 flex items-center gap-2.5 py-1", collapsed ? "flex-col" : "ps-1.5")}>
         <BrakeMark className="h-8 w-8 flex-none" />
         {!collapsed && (
