@@ -7,12 +7,14 @@ comparisons never crash.
 from __future__ import annotations
 
 import json
+import os
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text, create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from sqlalchemy.pool import NullPool
 
 from app import config
 
@@ -38,7 +40,15 @@ _connect_args: dict[str, Any] = {}
 if config.DATABASE_URL.startswith("sqlite"):
     _connect_args = {"check_same_thread": False}
 
-engine = create_engine(config.DATABASE_URL, connect_args=_connect_args, future=True)
+_engine_kwargs: dict[str, Any] = {"connect_args": _connect_args, "future": True}
+if not config.DATABASE_URL.startswith("sqlite"):
+    _engine_kwargs["pool_pre_ping"] = True
+    # Di serverless (Vercel) + Supabase PgBouncer transaction pooler, NullPool
+    # mencegah koneksi menggantung antar pemanggilan fungsi.
+    if os.getenv("VERCEL"):
+        _engine_kwargs["poolclass"] = NullPool
+
+engine = create_engine(config.DATABASE_URL, **_engine_kwargs)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
