@@ -38,6 +38,8 @@ export interface EvidenceRecord {
   source_doc_id?: string | null;
   validated_by?: string | null;
   expires_at: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
   // allow extra backend fields without breaking types
   [key: string]: unknown;
 }

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentTarget, CaseTarget, EvidenceRecord, EvidenceStatus, ReviewItem } from "@/lib/types";
 import { api, ApiError } from "@/lib/api";
-import { depositPages, destinationName, formatDate, formatIDR, holdLabel, isHolding } from "@/lib/format";
+import { depositPages, destinationName, formatDate, formatDateTime, formatIDR, holdLabel, isHolding } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import ProposalView from "./ProposalView";
 import { Button, EmptyState, Field, Modal, Note, Panel, Segmented, Status, inputCls } from "./ui";
@@ -11,9 +11,24 @@ type Action = "APPROVE_STRONG" | "REJECT" | "REQUEST_RECHECK";
 type Notify = (m: string, ok?: boolean) => void;
 type Data = { reviews: ReviewItem[]; evidence: EvidenceRecord[]; targets: AgentTarget[] };
 
+const REJECT_REASONS = [
+  "Bukti tidak cukup",
+  "Rekening tidak cocok",
+  "Sumber tidak valid",
+  "Bukti kedaluwarsa",
+] as const;
+
+const REASON_LABEL: Record<ReviewItem["reason_type"], string> = {
+  CONFLICT: "Konflik bukti",
+  INCOMPLETE: "Bukti belum lengkap",
+  EXPIRED: "Bukti kedaluwarsa",
+  USER_DISPUTE: "Diminta pengguna",
+  AI_PROPOSAL: "Usulan AI",
+};
+
 const EXAMPLE: Record<Action, string> = {
   APPROVE_STRONG: "Nomor rekening tercantum di dua halaman deposit berbeda",
-  REJECT: "Bukti masih berupa obrolan, belum cukup kuat",
+  REJECT: "Pilih alasan cepat di atas atau tulis penjelasan",
   REQUEST_RECHECK: "Kutipan belum menyebut nama pemilik rekening",
 };
 const STATUS_OPTIONS: Record<EvidenceStatus, string> = {
@@ -55,8 +70,8 @@ function DecisionForm({ action, name, isDispute, onSave, onCancel }: {
   const hint = action === "REQUEST_RECHECK"
     ? "AI akan mencari ulang. Bisa memakan waktu sampai dua menit."
     : action === "APPROVE_STRONG"
-      ? "Alasan ini akan dibaca oleh pengirim saat transfer ditahan."
-      : isDispute ? "Alasan ini akan dibaca oleh pengguna." : undefined;
+      ? "Menandai tujuan sebagai bukti kuat berdasarkan kriteria sistem. Alasan ini dibaca pengirim saat transfer ditahan."
+      : isDispute ? "Alasan ini akan dibaca oleh pengguna." : "Alasan penolakan tercatat di audit log.";
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -78,6 +93,32 @@ function DecisionForm({ action, name, isDispute, onSave, onCancel }: {
 
   return (
     <form ref={formRef} onSubmit={submit} noValidate aria-label={`${labelAction} ${name}`} className="mt-5 border-t border-line-subtle pt-4">
+      {action === "REJECT" && (
+        <div className="mb-3.5">
+          <p className="mb-2 text-[12.5px] font-semibold text-ink-2">Alasan cepat</p>
+          <div role="group" aria-label="Pilihan alasan penolakan" className="flex flex-wrap gap-2">
+            {REJECT_REASONS.map(reason => {
+              const selected = note.trim() === reason || note.trim().startsWith(`${reason}:`);
+              return (
+                <button
+                  key={reason}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => { setNote(reason); setErrors({}); formRef.current?.querySelector("textarea")?.focus(); }}
+                  className={cn(
+                    "min-h-8 rounded-lg border px-2.5 py-1 text-[12.5px] font-semibold transition-colors",
+                    selected
+                      ? "border-bad bg-bad-soft text-bad"
+                      : "border-line bg-surface-tint text-ink-2 hover:border-ink/50 hover:text-ink",
+                  )}
+                >
+                  {reason}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <Field label="Alasan keputusan" error={errors.note} hint={hint}>
         {f => (
           <textarea
@@ -488,17 +529,36 @@ function CaseDetail({ review, name, headingRef, children }: {
   const recheck = review.reviewer_notes?.match(/\(Cek ulang AI: ([\s\S]*)\)$/)?.[1];
   const showRecheck = recheck && !recheck.endsWith("Menunggu keputusan peninjau.");
   const likely = proposal?.verdict === "LIKELY_DEPOSIT";
+  const ev = review.evidence_record;
+  const validatedAt = ev?.updated_at ?? ev?.created_at ?? null;
   return (
     <Panel>
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <p className="text-[13.5px] font-medium text-ink-2">
           {name === review.account_number ? name : `${name} · `}{name !== review.account_number && <span className="font-mono text-[12.5px]">{review.account_number}</span>}
         </p>
-        <Status tone={likely ? "bad" : "neutral"}>{likely ? "Diduga tempat deposit judi" : "Belum jelas"}</Status>
+        <Status tone={likely ? "bad" : "neutral"}>{likely ? "Indikasi deposit judi" : "Belum pasti"}</Status>
+        <Status tone={review.reason_type === "CONFLICT" ? "wait" : "neutral"}>{REASON_LABEL[review.reason_type]}</Status>
       </div>
       <h2 ref={headingRef} tabIndex={-1} className="mt-1.5 text-[22px] font-bold leading-7 tracking-[-0.02em] text-ink">
-        {likely ? "Diduga tempat deposit judi" : "Perlu diperiksa manual"}
+        {likely ? "Indikasi berdasarkan kriteria sistem" : "Perlu diperiksa manual"}
       </h2>
+      {ev && (
+        <dl className="mt-3 grid gap-x-4 gap-y-2 rounded-xl border border-line bg-surface-tint px-3.5 py-2.5 text-[12.5px] sm:grid-cols-3">
+          <div>
+            <dt className="text-ink-3">Status bukti saat ini</dt>
+            <dd className="font-semibold text-ink">{holdLabel(ev)}</dd>
+          </div>
+          <div>
+            <dt className="text-ink-3">Terakhir divalidasi</dt>
+            <dd className="font-semibold text-ink">{validatedAt ? formatDateTime(validatedAt) : "Belum tercatat"}</dd>
+          </div>
+          <div>
+            <dt className="text-ink-3">Berlaku sampai</dt>
+            <dd className="font-semibold text-ink">{formatDate(ev.expires_at)}</dd>
+          </div>
+        </dl>
+      )}
       {proposal ? (
         <ProposalView proposal={proposal} />
       ) : (

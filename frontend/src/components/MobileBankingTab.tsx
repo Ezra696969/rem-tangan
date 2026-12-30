@@ -38,6 +38,7 @@ export default function MobileBankingTab({ me, section, onSection, onRefresh, no
   const [acting, setActing] = useState(false);
   const [showBalance, setShowBalance] = useState(true);
   const [showAll, setShowAll] = useState(false);
+  const [demoMode, setDemoMode] = useState(false);
   const [open, setOpen] = useState<{ id: string; evidence: EvidenceRecord | null } | null>(null);
   const busy = useRef(false);
   const attempt = useRef<{ content: string; key: string } | null>(null);
@@ -169,7 +170,7 @@ export default function MobileBankingTab({ me, section, onSection, onRefresh, no
         {txs.length === 0 ? (
           <EmptyState
             title="Belum ada transaksi"
-            action={<Button size="sm" variant="primary" onClick={() => openPayment("transfer")}>Coba transfer demo</Button>}
+            action={<Button size="sm" variant="primary" onClick={() => { setDemoMode(true); openPayment("transfer"); }}>Coba transfer demo</Button>}
           >
             Transfer dan pembayaran QRIS yang kamu buat akan tampil di sini.
           </EmptyState>
@@ -321,8 +322,33 @@ export default function MobileBankingTab({ me, section, onSection, onRefresh, no
       )}
 
       {/* 2. PEMBAYARAN (tetap terpasang agar isi form tidak hilang saat berpindah menu) */}
-      <section hidden={section !== "pay"} className="mx-auto max-w-[960px]">
-        <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)]">
+      <section hidden={section !== "pay"} className={cn("mx-auto transition-[max-width] duration-200", demoMode ? "max-w-[960px]" : "max-w-[560px]")}>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-[13.5px] text-ink-2">
+            {demoMode ? "Mode demo aktif — pilih skenario rekening sintetis di samping." : "Mode nasabah — tampilan transfer dan QRIS standar."}
+          </p>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={demoMode}
+            onClick={() => setDemoMode(v => !v)}
+            className={cn(
+              "inline-flex min-h-9 items-center gap-2 rounded-full border px-3 py-1 text-[13px] font-semibold transition-colors",
+              demoMode ? "border-ink bg-ink text-page" : "border-line bg-surface text-ink-2 hover:border-ink/60 hover:text-ink",
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                "h-2 w-2 rounded-full transition-colors",
+                demoMode ? "bg-[#f5a80c]" : "bg-control",
+              )}
+            />
+            Mode demo
+          </button>
+        </div>
+
+        <div className={cn("grid min-w-0 items-start gap-6", demoMode && "lg:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)]")}>
           <Panel className="min-w-0">
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle pb-4">
               <div>
@@ -368,42 +394,44 @@ export default function MobileBankingTab({ me, section, onSection, onRefresh, no
             )}
           </Panel>
 
-          <Panel className="min-w-0">
-            <PanelHeader
-              title="Coba empat tujuan"
-              sub="Pilih skenario contoh."
-              action={<Button size="sm" variant="soft" disabled={acting} onClick={refill}>Isi ulang saldo</Button>}
-            />
-            <ul className="grid gap-2.5">
-              {SCENARIOS.map(s => {
-                const active = mode === "transfer" && acct === s.acct;
-                const Icon = s.icon;
-                return (
-                  <li key={s.acct}>
-                    <button
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => pickScenario(s.acct)}
-                      className={cn(
-                        "flex w-full items-start gap-3 rounded-xl border p-3.5 text-start transition-colors",
-                        active ? "border-ink bg-surface-tint" : "border-line bg-surface hover:border-ink/50 hover:bg-surface-tint/60",
-                      )}
-                    >
-                      <IconTile tone={s.tone}><Icon className="h-[18px] w-[18px]" /></IconTile>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center justify-between gap-2">
-                          <span className="text-[14px] font-bold text-ink">{s.label}</span>
-                          {active && <Check className="h-4 w-4 flex-none text-ink" />}
+          {demoMode && (
+            <Panel className="min-w-0">
+              <PanelHeader
+                title="Coba empat tujuan"
+                sub="Skenario sintetis khusus mode demo."
+                action={<Button size="sm" variant="soft" disabled={acting} onClick={refill}>Isi ulang saldo</Button>}
+              />
+              <ul className="grid gap-2.5">
+                {SCENARIOS.map(s => {
+                  const active = mode === "transfer" && acct === s.acct;
+                  const Icon = s.icon;
+                  return (
+                    <li key={s.acct}>
+                      <button
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => pickScenario(s.acct)}
+                        className={cn(
+                          "flex w-full items-start gap-3 rounded-xl border p-3.5 text-start transition-colors",
+                          active ? "border-ink bg-surface-tint" : "border-line bg-surface hover:border-ink/50 hover:bg-surface-tint/60",
+                        )}
+                      >
+                        <IconTile tone={s.tone}><Icon className="h-[18px] w-[18px]" /></IconTile>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="text-[14px] font-bold text-ink">{s.label}</span>
+                            {active && <Check className="h-4 w-4 flex-none text-ink" />}
+                          </span>
+                          <span className="mt-0.5 block font-mono text-[12px] text-ink-3">{s.acct}</span>
+                          <span className="mt-0.5 block text-[12.5px] text-ink-2">{s.result}</span>
                         </span>
-                        <span className="mt-0.5 block font-mono text-[12px] text-ink-3">{s.acct}</span>
-                        <span className="mt-0.5 block text-[12.5px] text-ink-2">{s.result}</span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </Panel>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Panel>
+          )}
         </div>
       </section>
 

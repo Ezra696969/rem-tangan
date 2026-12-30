@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, FileText, Landmark, QrCode, Search, TriangleAlert } from "lucide-react";
+import { Check, CheckCircle2, CircleAlert, FileText, Landmark, QrCode, Search, TriangleAlert, XCircle } from "lucide-react";
 import type { AgentEvaluateResponse, AgentTarget, CaseTarget, DestinationType, SyntheticSource, ToolCall } from "@/lib/types";
 import { api, ApiError } from "@/lib/api";
 import { depositPages, destinationLabel, destinationName, holdLabel, isHolding } from "@/lib/format";
@@ -9,28 +9,72 @@ import { Button, EmptyState, IconTile, Note, Panel, PanelHeader, Segmented } fro
 
 const GROUPS: DestinationType[] = ["QRIS_MERCHANT", "BANK_ACCOUNT"];
 
+function formatDuration(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 0) return "—";
+  if (ms < 1000) return `${Math.round(ms)} md`;
+  return `${(ms / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} dtk`;
+}
+
+function stepMeta(tc: ToolCall): { status: "ok" | "warn" | "error"; statusLabel: string; detail?: string } {
+  const { tool_name, input, output } = tc;
+  if (output.error) {
+    return { status: "error", statusLabel: "Gagal", detail: String(output.error) };
+  }
+  if ((tool_name === "propose_destination" || tool_name === "finish_without_proposal") && output.accepted === false) {
+    return {
+      status: "warn",
+      statusLabel: "Ditolak aturan",
+      detail: output.reason ? String(output.reason) : input.reason ? String(input.reason) : undefined,
+    };
+  }
+  const sourceRef = typeof output.doc_id === "string"
+    ? output.doc_id
+    : typeof input.doc_id === "string"
+      ? input.doc_id
+      : undefined;
+  const reason = tool_name === "finish_without_proposal" && input.reason ? String(input.reason) : undefined;
+  const extra = [
+    sourceRef ? `Sumber: ${sourceRef}` : undefined,
+    typeof output.source_name === "string" ? output.source_name : undefined,
+    typeof output.verdict === "string" ? `Hasil: ${output.verdict}` : undefined,
+    reason,
+  ].filter(Boolean).join(" · ");
+  return { status: "ok", statusLabel: "Berhasil", detail: extra || undefined };
+}
+
+const FLOW_STAGES = ["Bukti tersedia", "Pemrosesan agen", "Eskalasi", "Validasi manusia", "Dampak engine"] as const;
+
+function currentStageIndex(r: AgentEvaluateResponse): number {
+  const proposal = r.proposals[0];
+  if (!proposal) return 1;
+  if (proposal.outcome === "ALREADY_DECIDED") return 4;
+  if (r.review_item) return 2;
+  return 1;
+}
+
 /** Ubah tiap langkah agen menjadi kalimat singkat yang mudah dibaca. */
 function describeStep({ tool_name, input, output }: ToolCall): string {
   if (output.error) return `Langkah gagal: ${String(output.error)}`;
   switch (tool_name) {
-    case "search_pages": return `Mencari “${String(input.query)}” di halaman contoh — ketemu ${String(output.count)}`;
+    case "search_pages": return `Mencari “${String(input.query)}” di halaman contoh — ditemukan ${String(output.count)} hasil`;
     case "read_page": return `Membaca halaman “${String(output.title)}”`;
-    case "check_past_decisions": return `Mengecek keputusan lama — ${output.found ? "sudah ada" : "belum ada"}`;
-    case "propose_destination": return output.accepted ? "Menyusun usulan untuk peninjau" : "Usulannya belum lolos pengecekan sistem";
-    case "finish_without_proposal": return output.accepted ? "Selesai tanpa usulan" : "Belum boleh menyimpulkan";
+    case "check_past_decisions": return `Mengecek keputusan lama — ${output.found ? "sudah ada catatan" : "belum ada keputusan"}`;
+    case "propose_destination": return output.accepted ? "Mengirim usulan terstruktur ke antrean peninjau" : "Usulan ditahan karena belum lolos pengecekan sistem";
+    case "finish_without_proposal": return output.accepted ? "Selesai tanpa mengajukan eskalasi" : "Belum boleh menyimpulkan tanpa bukti cukup";
     default: return tool_name;
   }
 }
 
 /** Satu kesimpulan utama, satu kalimat penjelas, dan satu tombol lanjutan. */
-function describeResult(r: AgentEvaluateResponse, label: string): { head: string; support: string; button?: string; open?: CaseTarget } {
+function describeResult(r: AgentEvaluateResponse, label: string): { head: string; support: string; button?: string; open?: CaseTarget; escalationReason?: string } {
   const proposal = r.proposals[0];
   const held = isHolding(r.evidence_record);
   if (!proposal) {
     const reason = r.tool_calls.findLast(t => t.tool_name === "finish_without_proposal" && t.output.accepted)?.input.reason;
     return {
-      head: `Belum ada bukti soal ${label}`,
-      support: `${reason ? `${String(reason)} ` : ""}${held ? "Transfer masih ditahan berdasarkan keputusan lama." : "Meski begitu, ini bukan jaminan aman."}`,
+      head: `Tidak ada bukti risiko yang ditemukan untuk ${label}`,
+      support: `${reason ? `${String(reason)} ` : ""}${held ? "Transfer tetap ditahan berdasarkan keputusan lama." : "Ini bukan jaminan bahwa tujuan tersebut aman."}`,
+      escalationReason: "Tidak dieskalasi — belum ditemukan bukti relevan yang memenuhi kriteria.",
     };
   }
   const targetName = destinationName(proposal.destination, [], proposal);
@@ -40,13 +84,26 @@ function describeResult(r: AgentEvaluateResponse, label: string): { head: string
       support: `Tidak ada bukti baru.${r.evidence_record ? ` Status saat ini: ${holdLabel(r.evidence_record).toLowerCase()}.` : ""}`,
       button: "Lihat keputusan",
       open: { account: proposal.destination },
+      escalationReason: "Tidak dieskalasi ulang karena sudah ada keputusan peninjau sebelumnya.",
     };
   }
-  const state = held ? "Transfer masih ditahan." : "Transfer belum ditahan.";
+  const state = held ? "Transfer masih ditahan." : "Transfer belum ditahan otomatis — menunggu validasi manusia.";
   const open = r.review_item ? { reviewId: r.review_item.id, account: proposal.destination } : { account: proposal.destination };
   return proposal.verdict === "LIKELY_DEPOSIT"
-    ? { head: `${targetName} diduga tempat deposit judi`, support: `Muncul di ${depositPages(proposal)} halaman deposit. ${state}`, button: "Lihat bukti", open }
-    : { head: `${targetName} belum jelas`, support: `Ada petunjuk, tapi belum cukup kuat. ${state}`, button: "Lihat bukti", open };
+    ? {
+      head: `Indikasi deposit judi pada ${targetName}`,
+      support: `Tercantum di ${depositPages(proposal)} halaman deposit. ${state}`,
+      button: "Lihat bukti",
+      open,
+      escalationReason: proposal.downgrade_reason ?? `Dieskalasi ke peninjau karena terdeteksi di ${depositPages(proposal)} halaman contoh (AI tidak menahan uang sendiri).`,
+    }
+    : {
+      head: `Bukti untuk ${targetName} belum cukup pasti`,
+      support: `Ada petunjuk, tetapi belum memenuhi kriteria bukti kuat. ${state}`,
+      button: "Lihat bukti",
+      open,
+      escalationReason: proposal.downgrade_reason ?? "Dieskalasi ke peninjau karena bukti belum lengkap atau saling bertentangan.",
+    };
 }
 
 export default function AgentLabTab({ visible, notify, onDone, onOpenCase }: {
@@ -256,8 +313,36 @@ export default function AgentLabTab({ visible, notify, onDone, onOpenCase }: {
             <h2 className="text-[22px] font-bold leading-7 tracking-[-0.02em] text-ink">{summary.head}</h2>
             <p className="mt-2 max-w-[65ch] break-words text-[14.5px] leading-6 text-ink-2">{summary.support}</p>
 
+            {/* Ringkasan posisi dalam alur 5 tahap agen → peninjau → engine */}
+            <ol aria-label="Tahap pemrosesan" className="mt-4 flex flex-wrap items-center gap-1.5">
+              {FLOW_STAGES.map((stage, i) => {
+                const activeIdx = currentStageIndex(result);
+                const passed = i < activeIdx;
+                const current = i === activeIdx;
+                return (
+                  <li key={stage} className="inline-flex items-center gap-1.5">
+                    <span className={cn(
+                      "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[12px] font-semibold",
+                      current ? "border-accent bg-accent-soft text-accent" : passed ? "border-ok-line bg-ok-soft text-ok" : "border-line bg-surface-tint text-ink-3",
+                    )}>
+                      <span className="font-mono text-[11px]">{i + 1}</span>
+                      {stage}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+
+            {summary.escalationReason && (
+              <div className="mt-4 rounded-xl border border-line bg-surface-tint px-4 py-3 text-[13px] leading-5 text-ink-2">
+                <span className="font-semibold text-ink">Alasan eskalasi: </span>
+                {summary.escalationReason}
+              </div>
+            )}
+
             {result.proposals[0] && (
-              <div className="mt-4 rounded-lg border border-line bg-surface-tint px-4 py-3 text-[13.5px] leading-6 text-ink">
+              <div className="mt-3 rounded-xl border border-line bg-surface px-4 py-3 text-[13.5px] leading-6 text-ink">
+                <p className="mb-1 text-[12px] font-semibold text-ink-3">Ringkasan temuan</p>
                 {result.proposals[0].reasoning}
               </div>
             )}
@@ -268,17 +353,60 @@ export default function AgentLabTab({ visible, notify, onDone, onOpenCase }: {
               </Button>
             )}
 
-            <details className="mt-6 border-t border-line-subtle pt-2">
-              <summary className="cursor-pointer py-2 text-[14px] font-semibold text-ink-2 hover:text-ink">
-                {result.fallback_reason ? "Langkah pencarian tanpa AI" : "Langkah AI"} ({result.tool_calls.length})
-              </summary>
-              <ol className="mb-2 mt-1 list-decimal space-y-1 ps-5 text-[13.5px] text-ink">
-                {result.tool_calls.map(tc => <li key={tc.step} className="break-words">{describeStep(tc)}</li>)}
-              </ol>
-              <p className="text-[12.5px] text-ink-3">
-                Model: {result.model_name} · {(result.duration_ms / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} detik
-              </p>
-            </details>
+            {/* Activity timeline terbuka agar proses tool calling langsung terlihat tanpa klik tersembunyi */}
+            <div className="mt-6 border-t border-line-subtle pt-5">
+              <div className="mb-3.5 flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="text-[14.5px] font-bold text-ink">
+                  {result.fallback_reason ? "Timeline pencarian (tanpa AI)" : "Timeline tool calling agen"} ({result.tool_calls.length} langkah)
+                </h3>
+                <p className="text-[12px] text-ink-3">
+                  Model: <span className="font-mono">{result.model_name}</span> · {formatDuration(result.duration_ms)}
+                </p>
+              </div>
+              {result.tool_calls.length === 0 ? (
+                <p className="text-[13px] text-ink-2">Tidak ada pemanggilan tool yang tercatat.</p>
+              ) : (
+                <ol className="relative space-y-3 border-s border-line ps-5">
+                  {result.tool_calls.map(tc => {
+                    const meta = stepMeta(tc);
+                    const StatusIcon = meta.status === "error" ? XCircle : meta.status === "warn" ? CircleAlert : CheckCircle2;
+                    return (
+                      <li key={tc.step} className="relative">
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "absolute -start-[29px] top-0.5 grid h-4 w-4 place-items-center rounded-full bg-surface",
+                            meta.status === "error" ? "text-bad" : meta.status === "warn" ? "text-accent" : "text-ok",
+                          )}
+                        >
+                          <StatusIcon className="h-4 w-4" />
+                        </span>
+                        <div className="rounded-xl border border-line bg-surface-tint px-3.5 py-2.5">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="font-mono text-[12px] font-semibold text-ink">{tc.tool_name}</span>
+                            <span className={cn(
+                              "inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-semibold leading-none",
+                              meta.status === "error"
+                                ? "border-bad-line bg-bad-soft text-bad"
+                                : meta.status === "warn"
+                                  ? "border-accent-line bg-accent-soft text-accent"
+                                  : "border-ok-line bg-ok-soft text-ok",
+                            )}>
+                              {meta.statusLabel}
+                            </span>
+                            <span className="ms-auto font-mono text-[11.5px] text-ink-3">{formatDuration(tc.duration_ms)}</span>
+                          </div>
+                          <p className="mt-1 break-words text-[13px] leading-5 text-ink">{describeStep(tc)}</p>
+                          {meta.detail && (
+                            <p className="mt-1 break-words text-[12px] leading-4 text-ink-2">{meta.detail}</p>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </div>
           </Panel>
         )}
       </div>
