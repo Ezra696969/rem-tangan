@@ -127,7 +127,7 @@ export default function Login({ expired, theme, onToggleTheme, onLogin }: {
           {offline ? (
             <div className="mt-5 rounded-xl border border-bad-line bg-bad-soft p-4">
               <p className="font-semibold text-bad">Server belum tersambung.</p>
-              <p className="mt-1 text-[13.5px] text-ink-2">Pastikan backend sudah berjalan di localhost port 8000.</p>
+              <p className="mt-1 text-[13.5px] text-ink-2">Server mungkin sedang bangun atau sementara tidak terjangkau. Tunggu sebentar, lalu coba lagi.</p>
               <Button size="sm" variant="primary" onClick={load} className="mt-3">Coba sambungkan lagi</Button>
             </div>
           ) : (

@@ -10,6 +10,11 @@
 
 > **Pernyataan Batasan:** Seluruh data rekening, transaksi, dan dokumen bukti adalah **100% data sintetis**. Produk ini bukan pemblokir sepihak, tidak terhubung ke sistem perbankan nyata, dan tidak membuat klaim klinis/medis mengenai pemulihan kecanduan.
 
+## Live Demo
+
+- **Aplikasi Web (Frontend):** https://frontend-greg-0bd5.vercel.app/ *(Vercel — klik salah satu akun contoh untuk langsung masuk tanpa mengetik password)*
+- **API Status (Backend):** https://rem-tangan-backend.vercel.app/api/health *(Vercel Serverless FastAPI + Supabase PostgreSQL + Google Gemini)*
+
 ---
 
 ## 1. Key Features
