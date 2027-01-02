@@ -11,9 +11,11 @@ except Exception:  # pragma: no cover - dotenv is a hard dependency normally
     pass
 
 
-_raw_db_url: str = os.getenv("DATABASE_URL") or "sqlite:///./rem_tangan.db"
+_raw_db_url: str = (os.getenv("DATABASE_URL") or "sqlite:///./rem_tangan.db").strip().strip('"').strip("'")
 if _raw_db_url.startswith("postgres://"):
-    _raw_db_url = "postgresql://" + _raw_db_url[len("postgres://") :]
+    _raw_db_url = "postgresql+psycopg2://" + _raw_db_url[len("postgres://") :]
+elif _raw_db_url.startswith("postgresql://"):
+    _raw_db_url = "postgresql+psycopg2://" + _raw_db_url[len("postgresql://") :]
 DATABASE_URL: str = _raw_db_url
 GEMINI_API_KEY: str | None = os.getenv("GEMINI_API_KEY") or None
 GEMINI_API_KEY_FALLBACK: str | None = os.getenv("GEMINI_API_KEY_FALLBACK") or None
